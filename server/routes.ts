@@ -1651,8 +1651,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       await order.save();
 
-      // Send email notification to admin
-      sendNewOrderEmail(order).catch(() => {});
+      // Send email notification to admin only for COD orders (paid immediately).
+      // For PhonePe orders, email is sent after payment is confirmed.
+      if (req.body.paymentMethod !== 'phonepe') {
+        sendNewOrderEmail(order).catch(() => {});
+      }
 
       // For COD orders: deduct inventory immediately.
       // For PhonePe orders: inventory is deducted only after payment is confirmed (see payment callback/webhook).
@@ -1812,6 +1815,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
             await Order.findByIdAndUpdate(order._id, { inventoryDeducted: true });
           }
 
+          // Send email notification now that payment is confirmed (only once)
+          if (paymentStatus === 'paid' && order.paymentStatus !== 'paid' && updatedOrder) {
+            sendNewOrderEmail(updatedOrder).catch(() => {});
+          }
+
           return res.json({
             success: true,
             state: statusResponse.state,
@@ -1923,6 +1931,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 console.log('[PAYMENT CALLBACK] Deducting inventory for confirmed PhonePe payment');
                 await deductInventoryForItems(order.items as any[]);
                 await Order.findByIdAndUpdate(order._id, { inventoryDeducted: true });
+              }
+
+              // Send email notification now that payment is confirmed (only once)
+              if (dbPaymentStatus === 'paid' && order.paymentStatus !== 'paid' && updatedOrder) {
+                sendNewOrderEmail(updatedOrder).catch(() => {});
               }
             }
           } catch (apiError) {

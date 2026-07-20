@@ -68,6 +68,7 @@ function buildOrderEmailHtml(order: any): string {
 
   const now = new Date();
   const dateStr = now.toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
     day: "2-digit",
     month: "long",
     year: "numeric",
