@@ -3317,7 +3317,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const headers = [
-        "Customer ID",
         "Phone",
         "Name",
         "Email",
@@ -3342,7 +3341,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const customerName = customer.name || shippingNameByCustomer.get(customerId) || "";
 
         return [
-          customerId,
           customer.phone || "",
           customerName,
           customer.email || "",
