@@ -184,6 +184,7 @@ export default function ReviewManagement() {
     },
     onSuccess: (data, review) => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/reviews"], exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ["/api/reviews/homepage"], exact: false, refetchType: 'all' });
       if (review.productId?._id) {
         queryClient.invalidateQueries({ queryKey: ["/api/reviews", review.productId._id], exact: false, refetchType: 'all' });
         queryClient.invalidateQueries({ queryKey: ["/api/products", review.productId._id], exact: false, refetchType: 'all' });
