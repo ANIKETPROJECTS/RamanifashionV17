@@ -55,9 +55,16 @@ const contactFormSchema = z.object({
 
 type ContactFormValues = z.infer<typeof contactFormSchema>;
 
+const HOME_PHOTOS_PER_PAGE = 12;
+const HOME_REVIEWS_PER_PAGE = 5;
+const REVIEW_PREVIEW_LENGTH = 220;
+
 export default function Home() {
   const [, setLocation] = useLocation();
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [customerPhotoPage, setCustomerPhotoPage] = useState(1);
+  const [customerReviewPage, setCustomerReviewPage] = useState(1);
+  const [expandedReviewIds, setExpandedReviewIds] = useState<Set<string>>(() => new Set());
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [ramaniBanner, setRamaniBanner] = useState<string | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -241,7 +248,7 @@ export default function Home() {
     _id: r._id,
     name: r.customerName,
     rating: r.rating,
-    review: r.comment,
+    review: typeof r.comment === "string" ? r.comment : "",
     title: r.title,
     date: new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
     helpful: r.helpful || 0,
@@ -249,6 +256,24 @@ export default function Home() {
     verifiedPurchase: r.verifiedPurchase,
     productName: r.productId?.name,
   }));
+  const customerPhotoPageCount = Math.max(1, Math.ceil(customerPhotos.length / HOME_PHOTOS_PER_PAGE));
+  const customerReviewPageCount = Math.max(1, Math.ceil(customerReviews.length / HOME_REVIEWS_PER_PAGE));
+  const visibleCustomerPhotos = customerPhotos.slice(
+    (customerPhotoPage - 1) * HOME_PHOTOS_PER_PAGE,
+    customerPhotoPage * HOME_PHOTOS_PER_PAGE,
+  );
+  const visibleCustomerReviews = customerReviews.slice(
+    (customerReviewPage - 1) * HOME_REVIEWS_PER_PAGE,
+    customerReviewPage * HOME_REVIEWS_PER_PAGE,
+  );
+
+  useEffect(() => {
+    setCustomerPhotoPage((currentPage) => Math.min(currentPage, customerPhotoPageCount));
+  }, [customerPhotoPageCount]);
+
+  useEffect(() => {
+    setCustomerReviewPage((currentPage) => Math.min(currentPage, customerReviewPageCount));
+  }, [customerReviewPageCount]);
 
   const fadeInUp = {
     hidden: { opacity: 0, y: 30 },
@@ -937,21 +962,46 @@ export default function Home() {
                   <div
                     className="grid grid-cols-3 gap-2"
                   >
-                    {customerPhotos.map((photo, index) => (
+                    {visibleCustomerPhotos.map((photo, index) => (
                       <div
-                        key={index}
+                        key={`${photo}-${(customerPhotoPage - 1) * HOME_PHOTOS_PER_PAGE + index}`}
                         onClick={() => setSelectedImage(photo)}
                         className="aspect-square overflow-hidden rounded-lg cursor-pointer hover:opacity-80 transition-opacity border border-border"
                       >
                         <img
                           src={photo}
-                          alt={`Customer photo ${index + 1}`}
+                          alt={`Customer photo ${(customerPhotoPage - 1) * HOME_PHOTOS_PER_PAGE + index + 1}`}
                           className="w-full h-full object-cover"
                           loading="lazy"
                         />
                       </div>
                     ))}
                   </div>
+                  {customerPhotoPageCount > 1 && (
+                    <div className="mt-4 flex items-center justify-between gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setCustomerPhotoPage((currentPage) => Math.max(1, currentPage - 1))}
+                        disabled={customerPhotoPage === 1}
+                        data-testid="button-customer-photos-previous"
+                      >
+                        Previous
+                      </Button>
+                      <span className="text-xs text-muted-foreground" data-testid="text-customer-photos-page">
+                        Page {customerPhotoPage} of {customerPhotoPageCount}
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setCustomerPhotoPage((currentPage) => Math.min(customerPhotoPageCount, currentPage + 1))}
+                        disabled={customerPhotoPage === customerPhotoPageCount}
+                        data-testid="button-customer-photos-next"
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </motion.div>
 
@@ -971,11 +1021,17 @@ export default function Home() {
                       No reviews yet. Be the first to review!
                     </div>
                   ) : (
-                    customerReviews.map((review: any, index: number) => (
-                      <div
-                        key={index}
-                        className="bg-background rounded-xl p-6 shadow-sm border border-border"
-                      >
+                    visibleCustomerReviews.map((review: any, index: number) => {
+                      const reviewId = String(review._id || `review-${index}`);
+                      const isLongComment = review.review.length > REVIEW_PREVIEW_LENGTH;
+                      const isCommentExpanded = expandedReviewIds.has(reviewId);
+                      const reviewStartIndex = (customerReviewPage - 1) * HOME_REVIEWS_PER_PAGE + index;
+
+                      return (
+                        <div
+                          key={reviewId}
+                          className="bg-background rounded-xl p-6 shadow-sm border border-border"
+                        >
                         <div className="flex items-start gap-4 mb-4">
                           <div className="w-12 h-12 rounded-full bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center flex-shrink-0">
                             <span className="text-xl font-semibold text-primary">
@@ -1009,9 +1065,27 @@ export default function Home() {
                           </div>
                         </div>
 
-                        <p className="text-foreground leading-relaxed mb-4">
+                        <p className={`text-foreground leading-relaxed ${isLongComment && !isCommentExpanded ? "line-clamp-3 mb-2" : "mb-4"}`}>
                           {review.review}
                         </p>
+                        {isLongComment && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setExpandedReviewIds((currentIds) => {
+                                const nextIds = new Set(currentIds);
+                                if (nextIds.has(reviewId)) nextIds.delete(reviewId);
+                                else nextIds.add(reviewId);
+                                return nextIds;
+                              });
+                            }}
+                            className="text-sm font-medium text-primary hover:underline mb-4"
+                            aria-expanded={isCommentExpanded}
+                            data-testid={`button-review-read-more-${reviewId}`}
+                          >
+                            {isCommentExpanded ? "Show less" : "Read more"}
+                          </button>
+                        )}
 
                         {review.photos && review.photos.length > 0 && (
                           <div className="flex gap-2 mb-4 flex-wrap">
@@ -1038,14 +1112,42 @@ export default function Home() {
                             <span>Helpful ({review.helpful})</span>
                           </button>
                         </div>
-                      </div>
-                    ))
+                        </div>
+                      );
+                    })
                   )}
                 </div>
                 {customerReviews.length > 0 && (
-                  <p className="text-xs text-muted-foreground text-center mt-3">
-                    Showing all {customerReviews.length} customer review{customerReviews.length !== 1 ? "s" : ""}
-                  </p>
+                  <div className="mt-5 flex flex-col items-center gap-3">
+                    <p className="text-xs text-muted-foreground text-center" data-testid="text-customer-reviews-range">
+                      Showing {(customerReviewPage - 1) * HOME_REVIEWS_PER_PAGE + 1}–{Math.min(customerReviewPage * HOME_REVIEWS_PER_PAGE, customerReviews.length)} of {customerReviews.length} customer reviews
+                    </p>
+                    {customerReviewPageCount > 1 && (
+                      <div className="flex items-center justify-center gap-3">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setCustomerReviewPage((currentPage) => Math.max(1, currentPage - 1))}
+                          disabled={customerReviewPage === 1}
+                          data-testid="button-customer-reviews-previous"
+                        >
+                          Previous
+                        </Button>
+                        <span className="text-xs text-muted-foreground" data-testid="text-customer-reviews-page">
+                          Page {customerReviewPage} of {customerReviewPageCount}
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setCustomerReviewPage((currentPage) => Math.min(customerReviewPageCount, currentPage + 1))}
+                          disabled={customerReviewPage === customerReviewPageCount}
+                          data-testid="button-customer-reviews-next"
+                        >
+                          Next
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                 )}
               </motion.div>
             </div>
