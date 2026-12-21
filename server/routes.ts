@@ -26,8 +26,8 @@ declare global {
   }
 }
 
-const JWT_SECRET = process.env.SESSION_SECRET || "ramani-fashion-secret-key";
-const ADMIN_JWT_SECRET = process.env.ADMIN_SESSION_SECRET || "ramani-admin-secret-key-2024";
+const JWT_SECRET = process.env.SESSION_SECRET || "";
+const ADMIN_JWT_SECRET = process.env.ADMIN_SESSION_SECRET || JWT_SECRET;
 
 // Middleware to verify JWT token
 function authenticateToken(req: Request, res: Response, next: NextFunction) {

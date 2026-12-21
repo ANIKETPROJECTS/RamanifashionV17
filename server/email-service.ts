@@ -1,8 +1,8 @@
 import nodemailer from "nodemailer";
 
 const ADMIN_EMAIL = "ramanifashion2026@gmail.com";
-const GMAIL_USER = process.env.GMAIL_USER || "ramanifashion2026@gmail.com";
-const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD || "jiklrptppoitanrp";
+const GMAIL_USER = process.env.GMAIL_USER || "";
+const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD || "";
 const HOST_URL = process.env.HOST_URL || "https://ramanifashion.in";
 
 function getTransporter() {
@@ -225,9 +225,14 @@ function buildOrderEmailHtml(order: any): string {
 }
 
 export async function sendNewOrderEmail(order: any): Promise<void> {
-  const transporter = getTransporter();
   const total = order.total || 0;
+  if (!GMAIL_USER || !GMAIL_APP_PASSWORD) {
+    console.warn("[Email] Email integration is not configured; skipping order notification.");
+    return;
+  }
+
   try {
+    const transporter = getTransporter();
     await transporter.sendMail({
       from: `"Ramani Fashion" <${GMAIL_USER}>`,
       to: ADMIN_EMAIL,

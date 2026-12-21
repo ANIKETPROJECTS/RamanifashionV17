@@ -12,10 +12,6 @@ class PhonePeService {
     this.merchantId = process.env.PHONEPE_MERCHANT_ID || '';
     this.saltKey = process.env.PHONEPE_SALT_INDEX || '';
     this.saltIndex = process.env.PHONEPE_SALT_KEY || '1';
-    
-    if (!this.merchantId || !this.saltKey) {
-      throw new Error('PhonePe credentials are missing. Please set PHONEPE_MERCHANT_ID and PHONEPE_SALT_INDEX');
-    }
 
     const phonepeMode = process.env.PHONEPE_MODE || 'PRODUCTION';
     
@@ -25,9 +21,9 @@ class PhonePeService {
       this.baseUrl = 'https://api.phonepe.com/apis/hermes';
     }
     
-    console.log(`✅ PhonePe API initialized successfully in ${phonepeMode} mode`);
-    console.log(`   Merchant ID: ${this.merchantId}`);
-    console.log(`   Base URL: ${this.baseUrl}`);
+    if (this.merchantId && this.saltKey) {
+      console.log(`PhonePe integration configured in ${phonepeMode} mode`);
+    }
   }
 
   public static getInstance(): PhonePeService {
@@ -35,6 +31,12 @@ class PhonePeService {
       PhonePeService.instance = new PhonePeService();
     }
     return PhonePeService.instance;
+  }
+
+  private ensureConfigured() {
+    if (!this.merchantId || !this.saltKey) {
+      throw new Error('PhonePe is not configured. Add valid PhonePe credentials in Replit Secrets to process payments.');
+    }
   }
 
   private generateChecksum(base64Payload: string, endpoint: string): string {
@@ -62,6 +64,7 @@ class PhonePeService {
     udf5?: string;
   }) {
     try {
+      this.ensureConfigured();
       const paymentPayload: any = {
         merchantId: this.merchantId,
         merchantTransactionId: params.merchantOrderId,
@@ -124,6 +127,7 @@ class PhonePeService {
 
   async checkOrderStatus(merchantOrderId: string) {
     try {
+      this.ensureConfigured();
       const endpoint = `/pg/v1/status/${this.merchantId}/${merchantOrderId}`;
       const checksum = this.generateStatusChecksum(endpoint);
 
@@ -164,6 +168,7 @@ class PhonePeService {
     amount: number;
   }) {
     try {
+      this.ensureConfigured();
       const refundPayload = {
         merchantId: this.merchantId,
         merchantUserId: `MUID_${Date.now()}`,
@@ -218,6 +223,7 @@ class PhonePeService {
 
   async checkRefundStatus(merchantRefundId: string) {
     try {
+      this.ensureConfigured();
       const endpoint = `/pg/v1/status/${this.merchantId}/${merchantRefundId}`;
       const checksum = this.generateStatusChecksum(endpoint);
 
