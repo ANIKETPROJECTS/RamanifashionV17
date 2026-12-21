@@ -34,10 +34,6 @@ export default function Admin() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
 
-  if (authLoading || !isAuthenticated) {
-    return <div className="min-h-screen bg-background flex items-center justify-center">Loading...</div>;
-  }
-  
   const [formData, setFormData] = useState({
     name: "",
     description: "",
@@ -94,6 +90,10 @@ export default function Admin() {
       toast({ title: "Error", description: error.message, variant: "destructive" });
     },
   });
+
+  if (authLoading || !isAuthenticated) {
+    return <div className="min-h-screen bg-background flex items-center justify-center">Loading...</div>;
+  }
 
   const resetForm = () => {
     setFormData({
