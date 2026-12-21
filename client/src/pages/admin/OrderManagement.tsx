@@ -3,6 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { format } from "date-fns";
 import AdminLayout from "@/components/AdminLayout";
+import QuickShipTestOrders from "@/components/admin/QuickShipTestOrders";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -392,6 +393,8 @@ export default function OrderManagement() {
             </Button>
           </div>
         </div>
+
+        <QuickShipTestOrders config={quickshipConfig} />
 
         {/* Stats Row */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

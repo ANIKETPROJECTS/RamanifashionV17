@@ -18,7 +18,13 @@ Never commit `.env` or share either secret in chat. On Replit, store the selecte
 
 The PDF leaves its “Test URL” blank and directs clients to use the test secret. The configured endpoint therefore defaults to the only URL listed in the PDF; confirm with QuickShip if they later provide a distinct test URL.
 
-## Test one order
+## Create and send an isolated test order
+
+The Admin → Orders page now has a **QuickShip test order** section. Click **Create test order** to create a separate ₹100 sample item in the QuickShip test-order collection. It does not create a customer sale, affect inventory or revenue, or send a customer notification.
+
+Enter a test recipient/address approved by QuickShip, actual package type and measurements, and choose prepaid or COD. Click **Send test order to QuickShip**. The server only permits this test-order action while `QUICKSHIP_MODE=test`.
+
+## Send an existing approved order
 
 1. Set `QUICKSHIP_MODE=test` and add the newly rotated test secret and account values.
 2. Build and restart the app process so PM2 loads the new environment.
