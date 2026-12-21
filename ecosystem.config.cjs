@@ -1,28 +1,57 @@
+const path = require("node:path");
+
+require("dotenv").config({
+  path: path.join(__dirname, ".env"),
+  override: true,
+});
+
+const runtimeKeys = [
+  "MONGODB_URI",
+  "SESSION_SECRET",
+  "ADMIN_SESSION_SECRET",
+  "PORT",
+  "HOST_URL",
+  "PHONEPE_CLIENT_ID",
+  "PHONEPE_CLIENT_SECRET",
+  "PHONEPE_MERCHANT_ID",
+  "PHONEPE_SALT_INDEX",
+  "PHONEPE_SALT_KEY",
+  "PHONEPE_MODE",
+  "PHONEPE_WEBHOOK_USERNAME",
+  "PHONEPE_WEBHOOK_PASSWORD",
+  "SMS_API_KEY",
+  "SMS_SENDER_ID",
+  "SMS_TEMPLATE_ID",
+  "SMS_BASE_URL",
+  "GMAIL_USER",
+  "GMAIL_APP_PASSWORD",
+  "SHIPROCKET_API_EMAIL",
+  "SHIPROCKET_API_PASSWORD",
+  "SHIPROCKET_BASE_URL",
+  "CLOUDINARY_CLOUD_NAME",
+  "CLOUDINARY_API_KEY",
+  "CLOUDINARY_API_SECRET",
+  "WHATSAPP_API_KEY",
+  "WHATSAPP_PHONE_NUMBER_ID",
+  "WHATSAPP_BASE_URL",
+];
+
+const appEnvironment = Object.fromEntries(
+  runtimeKeys
+    .filter((key) => process.env[key] !== undefined)
+    .map((key) => [key, process.env[key]]),
+);
+appEnvironment.NODE_ENV = process.env.NODE_ENV || "production";
+
 module.exports = {
   apps: [{
-    name: 'ramaniV2',
-    script: './dist/index.js',
-    env: {
-      NODE_ENV: 'production',
-      MONGODB_URI: 'mongodb+srv://ramanifashion2026_db_user:Fvgh6aJF8YK6R9rQ@ramanifashion.tknlkyl.mongodb.net/?appName=ramanifashion',
-      PORT: '5000',
-      SMS_API_KEY: 'EmjkjMNYrouCuA1i',
-      SMS_SENDER_ID: 'RAMFA',
-      SMS_TEMPLATE_ID: '1707177503961928847',
-      PHONEPE_CLIENT_ID: 'M22QN7SRPWWQ4_2511161203',
-      PHONEPE_CLIENT_SECRET: 'NGFiNzVkZGYtNjhjYi00OTFjLWI1MWMtMGNkM2U5ZGI4NWJj',
-      PHONEPE_MERCHANT_ID: 'M22QN7SRPWWQ4',
-      PHONEPE_SALT_INDEX: '5b5b1002-099f-4ae7-abda-a2507503a219',
-      PHONEPE_SALT_KEY: '1',
-      SHIPROCKET_API_EMAIL: 'raneaniket23@gmail.com',
-      SHIPROCKET_API_PASSWORD: '!ExeJ2E&MyR4sUbK',
-      CLOUDINARY_CLOUD_NAME: 'dttagqkxr',
-      CLOUDINARY_API_KEY: '999667918396535',
-      CLOUDINARY_API_SECRET: 'nYRix_SAntFAS_LImwSxdc-O7Lk'
-    },
+    name: "ramaniV2",
+    cwd: __dirname,
+    script: path.join(__dirname, "dist/index.js"),
+    env: appEnvironment,
     instances: 1,
     autorestart: true,
     watch: false,
-    max_memory_restart: '1G'
-  }]
+    max_memory_restart: "1G",
+  }],
 };

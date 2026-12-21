@@ -7,4 +7,6 @@ vite.config.ts.*
 # Uploaded files
 uploads/
 # Environment variables
-.env.local
+.env
+.env.*
+!.env.example
