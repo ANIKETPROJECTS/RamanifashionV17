@@ -244,7 +244,7 @@ export default function Orders() {
                         </div>
                         <div className="flex justify-between">
                           <span className="text-muted-foreground">
-                            {order.paymentMethod === 'cod' && Number(order.codAdvanceAmount) > 0 ? 'COD advance (paid online)' : 'Shipping'}
+                            {order.paymentMethod === 'cod' && Number(order.codAdvanceAmount) > 0 ? 'COD Shipping Charges (paid online)' : 'Shipping'}
                           </span>
                           <span data-testid={`text-shipping-${order._id}`}>
                             {order.shippingCharges === 0 ? "Free" : `₹${order.shippingCharges}`}

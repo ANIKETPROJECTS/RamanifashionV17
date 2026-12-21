@@ -40,7 +40,7 @@ export default function Settings() {
       queryClient.invalidateQueries({ queryKey: ["/api/settings"] });
       toast({ 
         title: "Settings updated successfully!",
-        description: "Shipping and COD advance settings have been saved."
+        description: "Shipping and COD shipping charge settings have been saved."
       });
     },
     onError: (error: any) => {
@@ -142,7 +142,7 @@ export default function Settings() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="codShippingCharges">COD Advance Payment (₹)</Label>
+                    <Label htmlFor="codShippingCharges">COD Shipping Charges (₹)</Label>
                     <Input
                       id="codShippingCharges"
                       type="number"
@@ -150,7 +150,7 @@ export default function Settings() {
                       step="1"
                       value={codShippingCharges}
                       onChange={(e) => setCodShippingCharges(e.target.value)}
-                      placeholder="Enter COD advance amount"
+                      placeholder="Enter COD shipping charges"
                       data-testid="input-cod-shipping-charges"
                     />
                     <p className="text-sm text-muted-foreground">
@@ -180,7 +180,7 @@ export default function Settings() {
                       <h4 className="font-medium mb-2 text-sm">Current Configuration:</h4>
                       <ul className="text-sm text-muted-foreground space-y-1">
                         <li>• Shipping Charges: ₹{shippingCharges}</li>
-                        <li>• COD Advance Collected Online: ₹{codShippingCharges}</li>
+                        <li>• COD Shipping Charges Collected Online: ₹{codShippingCharges}</li>
                         <li>• Free Shipping On Orders: ₹{freeShippingThreshold}+</li>
                         <li>
                           • Online orders below ₹{freeShippingThreshold} will be charged ₹{shippingCharges}

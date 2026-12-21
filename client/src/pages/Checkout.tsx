@@ -397,7 +397,7 @@ export default function Checkout() {
                     <span data-testid="text-subtotal">₹{subtotal}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>{paymentMethod === "cod" ? "COD advance (pay now)" : "Shipping"}</span>
+                    <span>{paymentMethod === "cod" ? "COD Shipping Charges" : "Shipping"}</span>
                     <span data-testid="text-shipping">{shippingCharges === 0 ? 'FREE' : `₹${shippingCharges}`}</span>
                   </div>
                 </div>

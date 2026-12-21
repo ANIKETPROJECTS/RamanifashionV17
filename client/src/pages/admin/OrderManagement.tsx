@@ -647,7 +647,7 @@ export default function OrderManagement() {
                     <span>Subtotal</span><span>₹{selectedOrder.subtotal.toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between text-muted-foreground">
-                    <span>{selectedOrder.paymentMethod === 'cod' && Number(selectedOrder.codAdvanceAmount) > 0 ? 'COD advance (PhonePe)' : 'Shipping'}</span><span>{selectedOrder.shippingCharges === 0 ? <span className="text-green-600 font-medium">FREE</span> : `₹${selectedOrder.shippingCharges.toLocaleString()}`}</span>
+                    <span>{selectedOrder.paymentMethod === 'cod' && Number(selectedOrder.codAdvanceAmount) > 0 ? 'COD Shipping Charges (PhonePe)' : 'Shipping'}</span><span>{selectedOrder.shippingCharges === 0 ? <span className="text-green-600 font-medium">FREE</span> : `₹${selectedOrder.shippingCharges.toLocaleString()}`}</span>
                   </div>
                   {selectedOrder.tax > 0 && <div className="flex justify-between text-muted-foreground"><span>Tax</span><span>₹{selectedOrder.tax.toLocaleString()}</span></div>}
                   {selectedOrder.discount > 0 && <div className="flex justify-between text-green-600"><span>Discount</span><span>−₹{selectedOrder.discount.toLocaleString()}</span></div>}
