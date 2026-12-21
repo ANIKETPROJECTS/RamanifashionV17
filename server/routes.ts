@@ -16,6 +16,7 @@ import { sendOrderConfirmation } from "./whatsapp-service";
 import { sendNewOrderEmail } from "./email-service";
 import { phonePeService } from "./phonepe-service";
 import { shiprocketService } from "./shiprocket.service";
+import { quickshipService, QuickShipRejectedError, type QuickShipOrderPayload } from "./quickship.service";
 
 declare global {
   namespace Express {
@@ -3819,6 +3820,186 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(order);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/quickship/status", authenticateAdmin, (_req, res) => {
+    try {
+      res.json(quickshipService.getStatus());
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "QuickShip configuration is invalid" });
+    }
+  });
+
+  app.post("/api/admin/orders/:id/send-to-quickship", authenticateAdmin, async (req, res) => {
+    let bookingClaimed = false;
+    let orderId: string | undefined;
+    let requestSubmitted = false;
+    try {
+      const config = quickshipService.getStatus();
+      if (!config.configured) {
+        return res.status(503).json({
+          error: `QuickShip is not configured. Missing: ${config.missing.join(", ")}`,
+        });
+      }
+
+      const {
+        packageType,
+        weightGrams,
+        lengthCm,
+        widthCm,
+        heightCm,
+        shippingMode,
+      } = req.body || {};
+      const dimensions = [weightGrams, lengthCm, widthCm, heightCm].map(Number);
+      if (
+        !["1", "2"].includes(String(packageType)) ||
+        !["1", "2"].includes(String(shippingMode)) ||
+        dimensions.some((value) => !Number.isFinite(value) || value <= 0) ||
+        !Number.isInteger(dimensions[0])
+      ) {
+        return res.status(400).json({
+          error: "Enter a package type, shipping mode, weight in grams, and positive parcel dimensions in cm.",
+        });
+      }
+
+      const order = await Order.findById(req.params.id)
+        .populate("userId", "name email phone")
+        .populate("items.productId", "name category colorVariants");
+      if (!order) return res.status(404).json({ error: "Order not found" });
+      orderId = String(order._id);
+
+      if (order.orderStatus === "cancelled") {
+        return res.status(400).json({ error: "Cancelled orders cannot be sent to QuickShip." });
+      }
+      if (!order.approved) {
+        return res.status(400).json({ error: "Approve the order before creating a QuickShip shipment." });
+      }
+      if (order.paymentMethod !== "cod" && order.paymentStatus !== "paid") {
+        return res.status(400).json({ error: "Prepaid orders must be paid before shipping." });
+      }
+      if (Number(order.codAdvanceAmount) > 0 && order.codAdvanceStatus !== "paid") {
+        return res.status(400).json({ error: "The COD shipping advance must be paid and verified before shipping." });
+      }
+      if (order.quickshipCreatedAt) {
+        return res.status(409).json({ error: "A QuickShip shipment has already been submitted for this order." });
+      }
+
+      const address = order.shippingAddress || ({} as any);
+      const recipientName = String(address.fullName || "").trim();
+      const recipientPhone = String(address.phone || "").trim();
+      const pincode = String(address.pincode || "").trim();
+      const fullAddress = [
+        address.address,
+        address.locality,
+        address.city,
+        address.state,
+      ].filter((part) => String(part || "").trim()).join(", ");
+      if (!recipientName || !recipientPhone || !fullAddress || !/^\d{6}$/.test(pincode)) {
+        return res.status(400).json({
+          error: "The order needs a recipient name, phone, complete address, and valid 6-digit pincode.",
+        });
+      }
+
+      const populatedUser = order.userId as any;
+      const recordedCodDue = Number(order.codAmountDue) || 0;
+      const calculatedCodDue = Number(order.total) - Number(order.amountPaid || 0);
+      const codAmount = order.paymentMethod === "cod"
+        ? Math.max(0, recordedCodDue > 0 ? recordedCodDue : calculatedCodDue)
+        : 0;
+      const payload: QuickShipOrderPayload = {
+        customer_details: {
+          customer_full_name: recipientName,
+          customer_phone_number: recipientPhone,
+          customer_full_address: fullAddress,
+          customer_pincode: pincode,
+          customer_order_id: order.orderNumber,
+          customer_order_date: new Date(order.createdAt).toLocaleDateString("en-IN", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          }),
+          customer_address_type: "1",
+          customer_email_id: populatedUser?.email || "",
+          customer_alternate_phone_number: "",
+          customer_landmark: address.landmark || "",
+        },
+        shipment_details: {
+          shipment_package_type: String(packageType),
+          shipment_dead_weight_in_grams: String(dimensions[0]),
+          shipment_length: String(dimensions[1]),
+          shipment_width: String(dimensions[2]),
+          shipment_height: String(dimensions[3]),
+          shipment_shipping_mode: String(shippingMode),
+          shipment_pay_mode: order.paymentMethod === "cod" ? "1" : "2",
+          order_amount: String(Number(order.total) || 0),
+          cod_amount: String(codAmount),
+          commodity_amount: String(Number(order.subtotal) || 0),
+          shipping_amount: String(Number(order.shippingCharges) || 0),
+          discount_amount: String(Number(order.discount) || 0),
+          discount_coupon_name: "",
+          shipment_pickup_warehouse_id: process.env.QUICKSHIP_WAREHOUSE_ID!.trim(),
+        },
+        product_details: order.items.map((item: any, index: number) => {
+          const product = item.productId && typeof item.productId === "object" ? item.productId : null;
+          const variant = product?.colorVariants?.find((entry: any) => entry.color === item.selectedColor);
+          return {
+            product_name: item.name,
+            product_category: product?.category || "Saree",
+            product_sku_code: variant?.sku || String(product?._id || item.productId || `${order.orderNumber}-${index + 1}`),
+            product_tax_rate: "0",
+            product_amount: String(Number(item.price) || 0),
+            product_discount: "0",
+            product_quantity: String(Number(item.quantity) || 1),
+            product_hsn_code: "hsn",
+          };
+        }),
+        shipper_details: {
+          client_code: "",
+          user_id: "",
+          user_secret: "",
+        },
+      };
+
+      const claim = await Order.findOneAndUpdate(
+        { _id: order._id, quickshipCreatedAt: { $exists: false }, quickshipBookingStatus: { $ne: "pending" } },
+        { $set: { quickshipBookingStatus: "pending", quickshipMode: config.mode, updatedAt: new Date() } },
+        { new: true },
+      );
+      if (!claim) {
+        return res.status(409).json({ error: "A QuickShip booking is already in progress or has already been submitted." });
+      }
+      bookingClaimed = true;
+
+      requestSubmitted = true;
+      const result = await quickshipService.createOrder(payload);
+      const updatedOrder = await Order.findByIdAndUpdate(order._id, {
+        $set: {
+          quickshipBookingStatus: "submitted",
+          quickshipMode: result.mode,
+          quickshipCreatedAt: new Date(),
+          quickshipResponse: result.response,
+          updatedAt: new Date(),
+        },
+      }, { new: true })
+        .populate("userId", "name email phone")
+        .populate("items.productId", "name description images");
+
+      res.json(updatedOrder);
+    } catch (error: any) {
+      if (bookingClaimed && orderId) {
+        const statusCode = Number(error?.response?.status);
+        const definitiveRejection = error instanceof QuickShipRejectedError || (statusCode >= 400 && statusCode < 500);
+        await Order.findByIdAndUpdate(orderId, {
+          $set: {
+            quickshipBookingStatus: definitiveRejection || !requestSubmitted ? "failed" : "pending",
+            updatedAt: new Date(),
+          },
+        }).catch(() => {});
+      }
+      const message = error?.message || "Failed to submit the QuickShip shipment.";
+      res.status(error?.response?.status >= 400 && error.response.status < 500 ? error.response.status : 500)
+        .json({ error: message });
     }
   });
 

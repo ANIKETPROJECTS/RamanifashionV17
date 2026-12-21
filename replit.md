@@ -22,6 +22,7 @@ Add fresh credentials as Replit Secrets only if you want to use these integratio
 
 - PhonePe: `PHONEPE_MERCHANT_ID`, `PHONEPE_SALT_KEY`, `PHONEPE_SALT_INDEX`
 - Shiprocket: `SHIPROCKET_API_EMAIL`, `SHIPROCKET_API_PASSWORD`
+- QuickShip: `QUICKSHIP_CLIENT_CODE`, `QUICKSHIP_USER_ID`, `QUICKSHIP_WAREHOUSE_ID`, and the selected test/live secret
 - Cloudinary: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
 - SMS: `SMS_API_KEY`, `SMS_SENDER_ID`, optionally `SMS_TEMPLATE_ID`
 - Email: `GMAIL_USER`, `GMAIL_APP_PASSWORD`

@@ -53,6 +53,10 @@ interface Order {
   orderStatus: 'pending' | 'approved' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
   approved: boolean;
   approvedBy?: string; approvedAt?: string;
+  quickshipBookingStatus?: 'pending' | 'submitted' | 'failed';
+  quickshipCreatedAt?: string;
+  quickshipMode?: 'test' | 'live';
+  quickshipResponse?: any;
   phonePeTransactionId?: string; phonePeMerchantOrderId?: string;
   phonePeOrderId?: string; phonePePaymentState?: string; phonePePaymentDetails?: any;
   rejectedBy?: string; rejectedAt?: string; rejectionReason?: string;
@@ -125,6 +129,12 @@ export default function OrderManagement() {
   const [refundNoteEdit, setRefundNoteEdit] = useState("");
   const [exportLoading, setExportLoading] = useState(false);
   const [pendingExportLoading, setPendingExportLoading] = useState(false);
+  const [quickshipPackageType, setQuickshipPackageType] = useState("");
+  const [quickshipShippingMode, setQuickshipShippingMode] = useState("1");
+  const [quickshipWeightGrams, setQuickshipWeightGrams] = useState("");
+  const [quickshipLengthCm, setQuickshipLengthCm] = useState("");
+  const [quickshipWidthCm, setQuickshipWidthCm] = useState("");
+  const [quickshipHeightCm, setQuickshipHeightCm] = useState("");
 
   const queryParams = useMemo(() => {
     const params = new URLSearchParams();
@@ -145,6 +155,40 @@ export default function OrderManagement() {
     queryFn: async () => apiRequest(`/api/admin/orders?${queryParams}`, "GET"),
     enabled: !!adminToken,
     refetchInterval: 30000,
+  });
+
+  const { data: quickshipConfig } = useQuery<{
+    mode: 'test' | 'live';
+    configured: boolean;
+    missing: string[];
+  }>({
+    queryKey: ['/api/admin/quickship/status'],
+    queryFn: async () => apiRequest('/api/admin/quickship/status', 'GET'),
+    enabled: !!adminToken,
+  });
+
+  const createQuickshipShipmentMutation = useMutation({
+    mutationFn: (orderId: string) => apiRequest(`/api/admin/orders/${orderId}/send-to-quickship`, "POST", {
+      packageType: quickshipPackageType,
+      shippingMode: quickshipShippingMode,
+      weightGrams: quickshipWeightGrams,
+      lengthCm: quickshipLengthCm,
+      widthCm: quickshipWidthCm,
+      heightCm: quickshipHeightCm,
+    }),
+    onSuccess: (updatedOrder: Order) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/orders'] });
+      setSelectedOrder(updatedOrder);
+      toast({
+        title: `QuickShip ${updatedOrder.quickshipMode === 'live' ? 'live' : 'test'} shipment submitted`,
+        description: "QuickShip’s response is saved in this order. Confirm the booking in the QuickShip portal.",
+      });
+    },
+    onError: (error: any) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/orders'] });
+      setSelectedOrder((prev) => prev ? { ...prev, quickshipBookingStatus: 'failed' } : prev);
+      toast({ title: "QuickShip booking failed", description: error.message, variant: "destructive" });
+    },
   });
 
   const approveOrderMutation = useMutation({
@@ -690,6 +734,114 @@ export default function OrderManagement() {
                     <p className="text-green-600 text-xs mt-0.5">{format(new Date(selectedOrder.approvedAt), 'dd MMM yyyy, hh:mm a')}</p>
                   </div>
                 )}
+
+                {/* QuickShip custom API shipment */}
+                {selectedOrder.quickshipCreatedAt ? (
+                  <div className="rounded-lg border border-green-200 bg-green-50 p-4 space-y-2">
+                    <p className="font-semibold text-green-800">
+                      QuickShip {selectedOrder.quickshipMode === 'live' ? 'live' : 'test'} shipment submitted
+                    </p>
+                    <p className="text-xs text-green-700">
+                      {format(new Date(selectedOrder.quickshipCreatedAt), 'dd MMM yyyy, hh:mm a')}. Confirm the booking and any AWB details in QuickShip.
+                    </p>
+                    {selectedOrder.quickshipResponse !== undefined && (
+                      <pre className="max-h-48 overflow-auto rounded bg-white/70 p-2 text-xs whitespace-pre-wrap break-all">
+                        {JSON.stringify(selectedOrder.quickshipResponse, null, 2)}
+                      </pre>
+                    )}
+                  </div>
+                ) : selectedOrder.approved && selectedOrder.orderStatus !== 'cancelled' ? (
+                  <div className="rounded-lg border p-4 space-y-3">
+                    <div>
+                      <p className="text-sm font-semibold">QuickShip shipment</p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {quickshipConfig?.mode === 'live'
+                          ? 'LIVE mode is selected. This creates a real shipment.'
+                          : 'TEST mode is selected. Test bookings should appear in QuickShip’s Test section.'}
+                      </p>
+                    </div>
+                    {!quickshipConfig?.configured && (
+                      <p className="rounded bg-amber-50 p-2 text-xs text-amber-800">
+                        QuickShip is not configured yet. Add its credentials and warehouse details on the server.
+                        {quickshipConfig?.missing?.length ? ` Missing: ${quickshipConfig.missing.join(', ')}.` : ''}
+                      </p>
+                    )}
+                    {selectedOrder.quickshipBookingStatus === 'pending' && (
+                      <p className="rounded bg-amber-50 p-2 text-xs text-amber-800">
+                        A QuickShip request is still marked in progress. Check QuickShip before trying again.
+                      </p>
+                    )}
+                    {selectedOrder.quickshipBookingStatus === 'failed' && (
+                      <p className="rounded bg-red-50 p-2 text-xs text-red-800">
+                        The last request failed. Check QuickShip’s portal before retrying in case it was received.
+                      </p>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <Label>Parcel type</Label>
+                        <Select value={quickshipPackageType} onValueChange={setQuickshipPackageType}>
+                          <SelectTrigger><SelectValue placeholder="Select package type" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="1">Flyer</SelectItem>
+                            <SelectItem value="2">Cardboard</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label>Shipping service</Label>
+                        <Select value={quickshipShippingMode} onValueChange={setQuickshipShippingMode}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="1">Surface</SelectItem>
+                            <SelectItem value="2">Express</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label>Parcel weight (grams)</Label>
+                        <Input type="number" min="1" step="1" value={quickshipWeightGrams}
+                          onChange={(event) => setQuickshipWeightGrams(event.target.value)} placeholder="Enter measured weight" />
+                      </div>
+                      <div className="space-y-1">
+                        <Label>Length (cm)</Label>
+                        <Input type="number" min="0.1" step="0.1" value={quickshipLengthCm}
+                          onChange={(event) => setQuickshipLengthCm(event.target.value)} placeholder="Enter parcel length" />
+                      </div>
+                      <div className="space-y-1">
+                        <Label>Width (cm)</Label>
+                        <Input type="number" min="0.1" step="0.1" value={quickshipWidthCm}
+                          onChange={(event) => setQuickshipWidthCm(event.target.value)} placeholder="Enter parcel width" />
+                      </div>
+                      <div className="space-y-1">
+                        <Label>Height (cm)</Label>
+                        <Input type="number" min="0.1" step="0.1" value={quickshipHeightCm}
+                          onChange={(event) => setQuickshipHeightCm(event.target.value)} placeholder="Enter parcel height" />
+                      </div>
+                    </div>
+                    <Button
+                      className="w-full"
+                      disabled={
+                        !quickshipConfig?.configured ||
+                        createQuickshipShipmentMutation.isPending ||
+                        selectedOrder.quickshipBookingStatus === 'pending'
+                      }
+                      onClick={() => {
+                        if (quickshipConfig?.mode === 'live' && !window.confirm(
+                          'This will create a LIVE QuickShip shipment. Confirm the package measurements and customer address before continuing.',
+                        )) return;
+                        if (selectedOrder.quickshipBookingStatus === 'failed' && !window.confirm(
+                          'Check the QuickShip portal first. Continue only if no shipment was created for this order.',
+                        )) return;
+                        createQuickshipShipmentMutation.mutate(selectedOrder._id);
+                      }}
+                      data-testid="button-create-quickship-shipment"
+                    >
+                      {createQuickshipShipmentMutation.isPending
+                        ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Submitting…</>
+                        : `Create ${quickshipConfig?.mode === 'live' ? 'LIVE' : 'test'} shipment`}
+                    </Button>
+                  </div>
+                ) : null}
 
                 {/* Cancellation Info */}
                 {selectedOrder.orderStatus === 'cancelled' && selectedOrder.rejectedBy && (
