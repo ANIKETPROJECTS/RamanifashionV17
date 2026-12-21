@@ -771,6 +771,22 @@ export default function OrderManagement() {
                         {JSON.stringify(selectedOrder.quickshipResponse, null, 2)}
                       </pre>
                     )}
+                    {selectedOrder.quickshipMode === 'test' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full"
+                        disabled={resetQuickshipAttemptMutation.isPending}
+                        onClick={() => {
+                          if (!window.confirm(
+                            "Only continue after deleting this shipment from QuickShip’s Test list. This clears the local QuickShip attempt only; the customer order, payment, and inventory remain unchanged. Continue?",
+                          )) return;
+                          resetQuickshipAttemptMutation.mutate(selectedOrder._id);
+                        }}
+                      >
+                        {resetQuickshipAttemptMutation.isPending ? "Resetting…" : "Reset QuickShip test shipment"}
+                      </Button>
+                    )}
                   </div>
                 ) : selectedOrder.approved && selectedOrder.orderStatus !== 'cancelled' ? (
                   <div className="rounded-lg border p-4 space-y-3">

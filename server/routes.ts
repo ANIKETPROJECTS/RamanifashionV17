@@ -4045,8 +4045,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const order = await Order.findById(req.params.id);
       if (!order) return res.status(404).json({ error: "Order not found." });
-      if (order.quickshipMode !== "test" || order.quickshipBookingStatus !== "failed") {
-        return res.status(409).json({ error: "Only a failed QuickShip test attempt can be reset." });
+      if (
+        order.quickshipMode !== "test" ||
+        !["failed", "submitted"].includes(String(order.quickshipBookingStatus))
+      ) {
+        return res.status(409).json({ error: "Only a completed or failed QuickShip test attempt can be reset." });
       }
 
       const updatedOrder = await Order.findByIdAndUpdate(
