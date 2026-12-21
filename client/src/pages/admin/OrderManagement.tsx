@@ -215,10 +215,15 @@ export default function OrderManagement() {
 
   const approveOrderMutation = useMutation({
     mutationFn: (orderId: string) => apiRequest(`/api/admin/orders/${orderId}/approve-only`, "POST"),
-    onSuccess: () => {
+    onSuccess: async (approvedOrder: Order) => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/orders'] });
-      toast({ title: "Order approved!", description: "You can now send it to a shipping partner." });
-      setDetailDialogOpen(false); setSelectedOrder(null);
+      try {
+        const refreshedOrder = await apiRequest(`/api/admin/orders/${approvedOrder._id}`, "GET");
+        setSelectedOrder(refreshedOrder);
+      } catch {
+        setSelectedOrder(approvedOrder);
+      }
+      toast({ title: "Order approved!", description: "QuickShip shipment options are available in this order." });
     },
     onError: (error: any) => toast({ title: "Error", description: error.message, variant: "destructive" }),
   });
@@ -965,6 +970,11 @@ export default function OrderManagement() {
                 {/* Approve / Reject — for non-terminal orders */}
                 {!selectedOrder.approved && (selectedOrder.orderStatus === 'pending' || selectedOrder.orderStatus === 'processing') && (
                   <div className="space-y-3 pt-2 border-t">
+                    {selectedOrder.paymentMethod === 'cod' && (
+                      <div className="text-sm text-blue-800 bg-blue-50 border border-blue-100 p-3 rounded-lg">
+                        COD orders, including partially paid orders, can ship with QuickShip. Approve this order first; the QuickShip booking form will appear here.
+                      </div>
+                    )}
                     {selectedOrder.paymentMethod !== 'cod' && selectedOrder.paymentStatus !== 'paid' && (
                       <div className="text-sm text-yellow-700 bg-yellow-50 border border-yellow-100 p-3 rounded-lg">
                         ⚠️ Prepaid order — payment not completed. Cannot approve yet.
