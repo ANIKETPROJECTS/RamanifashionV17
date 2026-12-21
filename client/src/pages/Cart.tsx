@@ -352,7 +352,14 @@ export default function Cart() {
                     <span data-testid="text-subtotal">₹{subtotal}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>{paymentMethod === "cod" ? "COD Shipping Charges" : "Shipping Charges"}</span>
+                    <span>
+                      {paymentMethod === "cod" ? (
+                        <span className="flex flex-col leading-tight">
+                          <span>COD Shipping Charge</span>
+                          <span className="pt-0.5 text-xs text-muted-foreground">(Pay online at checkout)</span>
+                        </span>
+                      ) : "Shipping Charges"}
+                    </span>
                     <span data-testid="text-shipping">
                       {shippingCharges === 0 ? 'FREE' : `₹${shippingCharges}`}
                     </span>
