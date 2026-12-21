@@ -1,7 +1,8 @@
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import AdminLayout from "@/components/AdminLayout";
+import CustomerViewErrorBoundary from "@/components/CustomerViewErrorBoundary";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -119,6 +120,10 @@ export default function CustomerManagement() {
   const [orderPage, setOrderPage] = useState(1);
   const orderLimit = 10;
 
+  useEffect(() => {
+    if (!adminToken) setLocation("/admin/ramanifashionlogin");
+  }, [adminToken, setLocation]);
+
   const { data: customersData, isLoading, error } = useQuery<{
     customers: Customer[];
     summary: { totalRevenue: number; totalOrders: number };
@@ -166,7 +171,15 @@ export default function CustomerManagement() {
   const customers = customersData?.customers || [];
   const pagination = customersData?.pagination;
   const summary = customersData?.summary;
-  const customerOrders = ordersData?.orders || [];
+  const customerOrders = Array.isArray(ordersData?.orders)
+    ? ordersData.orders
+        .filter((order): order is FullOrder => !!order && typeof order.orderId === "string")
+        .map((order) => ({
+          ...order,
+          items: Array.isArray(order.items) ? order.items.filter(Boolean) : [],
+          shippingAddress: order.shippingAddress || {},
+        }))
+    : [];
   const ordersPagination = ordersData?.pagination;
 
   const getUniqueCaseInsensitive = (values: string[]): string[] => {
@@ -226,7 +239,6 @@ export default function CustomerManagement() {
   };
 
   if (!adminToken) {
-    setLocation("/admin/ramanifashionlogin");
     return null;
   }
 
@@ -482,8 +494,9 @@ export default function CustomerManagement() {
             </div>
           </DialogHeader>
 
-          {selectedCustomer && (
-            <div className="space-y-6">
+          <CustomerViewErrorBoundary onClose={handleCloseCustomer}>
+            {selectedCustomer && (
+              <div className="space-y-6">
               {/* Personal Info + Address */}
               <div className="grid gap-6 md:grid-cols-2">
                 <Card>
@@ -715,8 +728,9 @@ export default function CustomerManagement() {
                   )}
                 </CardContent>
               </Card>
-            </div>
-          )}
+              </div>
+            )}
+          </CustomerViewErrorBoundary>
         </DialogContent>
       </Dialog>
     </AdminLayout>

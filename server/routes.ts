@@ -4314,6 +4314,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.patch("/api/admin/reviews/:id/product", authenticateAdmin, async (req, res) => {
+    try {
+      const { productId } = req.body;
+      if (typeof productId !== "string" || !/^[a-f0-9]{24}$/i.test(productId)) {
+        return res.status(400).json({ error: "A product ID is required" });
+      }
+
+      const existingReview = await Review.findById(req.params.id);
+      if (!existingReview) return res.status(404).json({ error: "Review not found" });
+      if (existingReview.productId) {
+        return res.status(409).json({ error: "This review is already linked to a product" });
+      }
+      const product = await Product.findById(productId);
+      if (!product) {
+        return res.status(404).json({ error: "Product not found" });
+      }
+
+      const review = await Review.findOneAndUpdate(
+        { _id: req.params.id, productId: null },
+        { $set: { productId: product._id } },
+        { new: true, runValidators: true },
+      );
+      if (!review) {
+        return res.status(409).json({ error: "This review was linked by another Admin. Refresh and try again." });
+      }
+      res.json({ success: true, review });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.delete("/api/admin/reviews/:id", authenticateAdmin, async (req, res) => {
     try {
       const review = await Review.findByIdAndDelete(req.params.id);

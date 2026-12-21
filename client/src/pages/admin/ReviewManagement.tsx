@@ -49,6 +49,7 @@ import {
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { publishReviewUpdate } from "@/lib/reviewSync";
 import { formatDistanceToNow } from "date-fns";
 
 interface Review {
@@ -102,6 +103,8 @@ export default function ReviewManagement() {
   const [page, setPage] = useState(1);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [reviewToDelete, setReviewToDelete] = useState<Review | null>(null);
+  const [reviewToLink, setReviewToLink] = useState<Review | null>(null);
+  const [linkProductId, setLinkProductId] = useState("");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [addForm, setAddForm] = useState<AddReviewForm>({
     productId: "",
@@ -124,7 +127,7 @@ export default function ReviewManagement() {
       if (!res.ok) throw new Error("Failed to load products");
       return res.json();
     },
-    enabled: addDialogOpen && !!adminToken,
+    enabled: (addDialogOpen || !!reviewToLink) && !!adminToken,
   });
   const reviewProducts = Array.from(
     new Map(
@@ -185,9 +188,10 @@ export default function ReviewManagement() {
     onSuccess: (data, review) => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/reviews"], exact: false, refetchType: 'all' });
       queryClient.invalidateQueries({ queryKey: ["/api/reviews/homepage"], exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ["/api/products"], exact: false, refetchType: 'all' });
       if (review.productId?._id) {
         queryClient.invalidateQueries({ queryKey: ["/api/reviews", review.productId._id], exact: false, refetchType: 'all' });
-        queryClient.invalidateQueries({ queryKey: ["/api/products", review.productId._id], exact: false, refetchType: 'all' });
+        publishReviewUpdate(review.productId._id);
       }
       toast({
         title: "Review deleted",
@@ -202,6 +206,24 @@ export default function ReviewManagement() {
         description: error.message || "Failed to delete review",
         variant: "destructive",
       });
+    },
+  });
+
+  const linkReviewMutation = useMutation({
+    mutationFn: async ({ reviewId, productId }: { reviewId: string; productId: string }) => {
+      return apiRequest(`/api/admin/reviews/${reviewId}/product`, "PATCH", { productId });
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/reviews"], exact: false, refetchType: "all" });
+      queryClient.invalidateQueries({ queryKey: ["/api/reviews", variables.productId], exact: false, refetchType: "all" });
+      queryClient.invalidateQueries({ queryKey: ["/api/reviews/homepage"], exact: false, refetchType: "all" });
+      queryClient.invalidateQueries({ queryKey: ["/api/products"], exact: false, refetchType: "all" });
+      toast({ title: "Review linked to saree", description: "It will now appear on the selected product page." });
+      setReviewToLink(null);
+      setLinkProductId("");
+    },
+    onError: (error: any) => {
+      toast({ title: "Could not link review", description: error.message, variant: "destructive" });
     },
   });
 
@@ -540,6 +562,19 @@ export default function ReviewManagement() {
                                     <h4 className="text-sm font-semibold text-gray-900 dark:text-white truncate">
                                       {review.productId?.name || 'No linked product'}
                                     </h4>
+                                    {!review.productId && (
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => {
+                                          setReviewToLink(review);
+                                          setLinkProductId("");
+                                        }}
+                                        data-testid={`button-link-review-${review._id}`}
+                                      >
+                                        Link to saree
+                                      </Button>
+                                    )}
                                     {review.verifiedPurchase && (
                                       <Badge variant="default" className="bg-green-500/10 text-green-700 dark:text-green-400 hover:bg-green-500/20">
                                         <ShieldCheck className="h-3 w-3 mr-1" />
@@ -835,6 +870,65 @@ export default function ReviewManagement() {
               data-testid="button-submit-add-review"
             >
               {photoUploading ? "Uploading photos..." : addReviewMutation.isPending ? "Adding..." : "Add Review"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Link an older review to its product */}
+      <Dialog
+        open={!!reviewToLink}
+        onOpenChange={(open) => {
+          if (!open) {
+            setReviewToLink(null);
+            setLinkProductId("");
+          }
+        }}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Link Review to Saree</DialogTitle>
+            <DialogDescription>
+              Choose the saree this review belongs to. The review will then appear on that product page and in homepage testimonials.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="link-review-product">Saree *</Label>
+            <Select value={linkProductId} onValueChange={setLinkProductId}>
+              <SelectTrigger id="link-review-product" data-testid="select-link-review-product">
+                <SelectValue placeholder={productsLoading ? "Loading sarees..." : "Choose a saree"} />
+              </SelectTrigger>
+              <SelectContent>
+                {reviewProducts.map((product) => (
+                  <SelectItem key={product._id} value={product._id}>
+                    {product.name}{product.category ? ` · ${product.category}` : ""}
+                  </SelectItem>
+                ))}
+                {!productsLoading && reviewProducts.length === 0 && (
+                  <SelectItem value="__no-products" disabled>No products available</SelectItem>
+                )}
+              </SelectContent>
+            </Select>
+            {reviewToLink?.comment && (
+              <p className="text-sm text-muted-foreground line-clamp-2">
+                “{reviewToLink.comment}”
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReviewToLink(null)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                if (reviewToLink && linkProductId) {
+                  linkReviewMutation.mutate({ reviewId: reviewToLink._id, productId: linkProductId });
+                }
+              }}
+              disabled={!linkProductId || productsLoading || reviewProducts.length === 0 || linkReviewMutation.isPending}
+              data-testid="button-confirm-link-review"
+            >
+              {linkReviewMutation.isPending ? "Linking..." : "Link Review"}
             </Button>
           </DialogFooter>
         </DialogContent>

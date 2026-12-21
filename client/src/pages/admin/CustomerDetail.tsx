@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useParams } from "wouter";
 import AdminLayout from "@/components/AdminLayout";
+import CustomerViewErrorBoundary from "@/components/CustomerViewErrorBoundary";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -67,6 +68,10 @@ export default function CustomerDetail() {
   const [selectedOrder, setSelectedOrder] = useState<FullOrder | null>(null);
   const orderLimit = 10;
 
+  useEffect(() => {
+    if (!adminToken) setLocation("/admin/ramanifashionlogin");
+  }, [adminToken, setLocation]);
+
   const { data: customerData, isLoading: customerLoading } = useQuery<Customer>({
     queryKey: ["/api/admin/customers", customerId],
     queryFn: async () => {
@@ -95,7 +100,15 @@ export default function CustomerDetail() {
   });
 
   const customer = customerData || null;
-  const orders = ordersData?.orders || [];
+  const orders = Array.isArray(ordersData?.orders)
+    ? ordersData.orders
+        .filter((order): order is FullOrder => !!order && typeof order.orderId === "string")
+        .map((order) => ({
+          ...order,
+          items: Array.isArray(order.items) ? order.items.filter(Boolean) : [],
+          shippingAddress: order.shippingAddress || {},
+        }))
+    : [];
   const ordersPagination = ordersData?.pagination;
 
   const formatCurrency = (amount: number) =>
@@ -119,12 +132,12 @@ export default function CustomerDetail() {
   };
 
   if (!adminToken) {
-    setLocation("/admin/ramanifashionlogin");
     return null;
   }
 
   return (
     <AdminLayout>
+      <CustomerViewErrorBoundary onClose={() => setLocation("/admin/customers")}>
       <div className="p-6 space-y-6 max-w-6xl mx-auto">
         <div className="flex items-center gap-4">
           <Button variant="outline" size="sm" onClick={() => setLocation("/admin/customers")} data-testid="button-back">
@@ -350,6 +363,7 @@ export default function CustomerDetail() {
           </>
         )}
       </div>
+      </CustomerViewErrorBoundary>
     </AdminLayout>
   );
 }

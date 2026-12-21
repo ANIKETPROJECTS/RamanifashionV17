@@ -640,7 +640,18 @@ export default function ProductDetail() {
               </p>
             )}
 
-            <div className="flex items-center gap-2 mb-4">
+            <button
+              type="button"
+              onClick={() => {
+                document.getElementById("product-reviews")?.scrollIntoView({
+                  behavior: "smooth",
+                  block: "start",
+                });
+              }}
+              className="flex items-center gap-2 mb-4 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              aria-label={`View customer reviews (${product.reviewCount || 0})`}
+              data-testid="button-view-reviews"
+            >
               <div className="flex items-center">
                 {Array.from({ length: 5 }).map((_, i) => (
                   <Star
@@ -659,7 +670,7 @@ export default function ProductDetail() {
               >
                 {product.rating?.toFixed(1)} ({product.reviewCount} reviews)
               </span>
-            </div>
+            </button>
 
             <div className="flex items-baseline gap-3 mb-6">
               <span
@@ -1134,6 +1145,8 @@ export default function ProductDetail() {
 
         {/* Customer Reviews Section */}
         <motion.div
+          id="product-reviews"
+          className="scroll-mt-24"
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.4 }}

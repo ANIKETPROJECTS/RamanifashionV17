@@ -1,5 +1,7 @@
+import { useEffect } from "react";
 import { Switch, Route } from "wouter";
 import { queryClient } from "./lib/queryClient";
+import { subscribeToReviewUpdates } from "./lib/reviewSync";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -89,6 +91,24 @@ function Router() {
 }
 
 function App() {
+  useEffect(() => subscribeToReviewUpdates(({ productId }) => {
+    void queryClient.invalidateQueries({
+      queryKey: ["/api/reviews", productId],
+      exact: false,
+      refetchType: "all",
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ["/api/reviews/homepage"],
+      exact: false,
+      refetchType: "all",
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ["/api/products"],
+      exact: false,
+      refetchType: "all",
+    });
+  }), []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
