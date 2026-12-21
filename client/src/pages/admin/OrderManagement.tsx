@@ -60,6 +60,7 @@ interface Order {
 interface OrdersResponse {
   orders: Order[];
   totalRevenue: number;
+  statusCounts?: { pending: number; processing: number };
   pagination: { page: number; limit: number; total: number; pages: number; };
 }
 
@@ -301,8 +302,8 @@ export default function OrderManagement() {
     const orders = ordersData.orders;
     return {
       total: ordersData.pagination.total,
-      pending: orders.filter(o => o.orderStatus === 'pending').length,
-      processing: orders.filter(o => o.orderStatus === 'processing').length,
+      pending: ordersData.statusCounts?.pending ?? orders.filter(o => o.orderStatus === 'pending').length,
+      processing: ordersData.statusCounts?.processing ?? orders.filter(o => o.orderStatus === 'processing').length,
       revenue: ordersData.totalRevenue ?? 0,
     };
   }, [ordersData]);

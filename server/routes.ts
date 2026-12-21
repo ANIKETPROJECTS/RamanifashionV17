@@ -3538,19 +3538,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .populate('items.productId', 'name description images')
         .lean();
 
-      const total = await Order.countDocuments(query);
-
       // Revenue: sum total only for paid/confirmed orders matching the current filters
       const paidStatusFilter = { ...query, orderStatus: { $in: ['approved', 'processing', 'shipped', 'delivered'] } };
-      const revenueAgg = await Order.aggregate([
-        { $match: paidStatusFilter },
-        { $group: { _id: null, total: { $sum: '$total' } } }
+      const [total, revenueAgg, statusCountsAgg] = await Promise.all([
+        Order.countDocuments(query),
+        Order.aggregate([
+          { $match: paidStatusFilter },
+          { $group: { _id: null, total: { $sum: '$total' } } }
+        ]),
+        Order.aggregate([
+          { $match: query },
+          { $group: { _id: '$orderStatus', count: { $sum: 1 } } }
+        ]),
       ]);
       const totalRevenue = revenueAgg[0]?.total || 0;
+      const statusCounts = statusCountsAgg.reduce(
+        (counts: { pending: number; processing: number }, entry: { _id: string; count: number }) => {
+          if (entry._id === 'pending') counts.pending = entry.count;
+          if (entry._id === 'processing') counts.processing = entry.count;
+          return counts;
+        },
+        { pending: 0, processing: 0 },
+      );
 
       res.json({
         orders,
         totalRevenue,
+        statusCounts,
         pagination: {
           page: pageNum,
           limit: limitNum,
