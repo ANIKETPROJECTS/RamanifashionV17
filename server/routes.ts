@@ -3970,7 +3970,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           order_amount: String(Number(order.subtotal) || 0),
           cod_amount: String(codAmount),
           commodity_amount: String(Number(order.subtotal) || 0),
-          shipping_amount: String(Number(order.shippingCharges) || 0),
+          shipping_amount: order.paymentMethod === "cod"
+            ? "0"
+            : String(Number(order.shippingCharges) || 0),
           discount_amount: String(Number(order.discount) || 0),
           discount_coupon_name: "",
           shipment_pickup_warehouse_id: process.env.QUICKSHIP_WAREHOUSE_ID!.trim(),
