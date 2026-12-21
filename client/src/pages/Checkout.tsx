@@ -18,7 +18,9 @@ export default function Checkout() {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const { openLogin } = useAuthUI();
-  const [paymentMethod, setPaymentMethod] = useState("phonepe");
+  const [paymentMethod, setPaymentMethod] = useState<"phonepe" | "cod">(() =>
+    sessionStorage.getItem("checkoutPaymentMethod") === "cod" ? "cod" : "phonepe"
+  );
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [selectedAddress, setSelectedAddress] = useState<string | null>(null);
 
@@ -102,6 +104,12 @@ export default function Checkout() {
   const initiatePhonePePayment = (orderId: string, amount: number) => {
     console.log('[CHECKOUT] Initiating PhonePe payment - orderId:', orderId, 'amount:', amount);
     phonePePaymentMutation.mutate({ orderId, amount });
+  };
+
+  const handlePaymentMethodChange = (value: string) => {
+    if (value !== "phonepe" && value !== "cod") return;
+    setPaymentMethod(value);
+    sessionStorage.setItem("checkoutPaymentMethod", value);
   };
 
   // Block rendering if data is loading or refetching to prevent incorrect totals
@@ -337,7 +345,7 @@ export default function Checkout() {
                 <CardTitle>Payment Method</CardTitle>
               </CardHeader>
               <CardContent>
-                <RadioGroup value={paymentMethod} onValueChange={setPaymentMethod}>
+                <RadioGroup value={paymentMethod} onValueChange={handlePaymentMethodChange}>
                   <div className={`flex items-center space-x-2 p-3 border rounded-md hover-elevate ${paymentMethod === "cod" ? "border-primary bg-primary/5" : ""}`}>
                     <RadioGroupItem value="cod" id="cod" data-testid="radio-cod" />
                     <Label htmlFor="cod" className="flex-1 cursor-pointer">

@@ -6,6 +6,8 @@ import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
 import { Trash2, ShoppingBag } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { localStorageService } from "@/lib/localStorage";
@@ -18,6 +20,9 @@ export default function Cart() {
   const { openLogin } = useAuthUI();
   const token = localStorage.getItem("token");
   const [guestCart, setGuestCart] = useState<any>(null);
+  const [paymentMethod, setPaymentMethod] = useState<"phonepe" | "cod">(() =>
+    sessionStorage.getItem("checkoutPaymentMethod") === "cod" ? "cod" : "phonepe"
+  );
 
   const { data: cart, isLoading, isFetching: cartFetching } = useQuery({
     queryKey: ["/api/cart"],
@@ -141,9 +146,19 @@ export default function Cart() {
   }, 0);
 
   const settingsShippingCharges = (settings as any)?.shippingCharges ?? 0;
+  const settingsCodShippingCharges = (settings as any)?.codShippingCharges ?? 0;
   const settingsFreeShippingThreshold = (settings as any)?.freeShippingThreshold ?? 999;
-  const shippingCharges = subtotal >= settingsFreeShippingThreshold ? 0 : settingsShippingCharges;
+  const regularShippingCharges = subtotal >= settingsFreeShippingThreshold ? 0 : settingsShippingCharges;
+  const shippingCharges = paymentMethod === "cod"
+    ? settingsCodShippingCharges
+    : regularShippingCharges;
   const total = subtotal + shippingCharges;
+
+  const handlePaymentMethodChange = (value: string) => {
+    if (value !== "phonepe" && value !== "cod") return;
+    setPaymentMethod(value);
+    sessionStorage.setItem("checkoutPaymentMethod", value);
+  };
 
   if (items.length === 0) {
     return (
@@ -303,18 +318,46 @@ export default function Cart() {
               <CardContent className="p-6">
                 <h3 className="font-semibold text-lg mb-4">Order Summary</h3>
 
+                <div className="space-y-2 mb-4">
+                  <p className="text-sm font-medium">Payment Method</p>
+                  <RadioGroup
+                    value={paymentMethod}
+                    onValueChange={handlePaymentMethodChange}
+                    className="space-y-2"
+                  >
+                    <div
+                      className={`flex items-center gap-2 rounded-md border p-3 cursor-pointer ${
+                        paymentMethod === "phonepe" ? "border-primary bg-primary/5" : ""
+                      }`}
+                    >
+                      <RadioGroupItem value="phonepe" id="cart-phonepe" data-testid="radio-cart-phonepe" />
+                      <Label htmlFor="cart-phonepe" className="text-sm cursor-pointer">Online payment</Label>
+                    </div>
+                    <div
+                      className={`flex items-center gap-2 rounded-md border p-3 cursor-pointer ${
+                        paymentMethod === "cod" ? "border-primary bg-primary/5" : ""
+                      }`}
+                    >
+                      <RadioGroupItem value="cod" id="cart-cod" data-testid="radio-cart-cod" />
+                      <Label htmlFor="cart-cod" className="text-sm cursor-pointer">Cash on Delivery</Label>
+                    </div>
+                  </RadioGroup>
+                </div>
+
+                <Separator className="my-4" />
+
                 <div className="space-y-3 mb-4">
                   <div className="flex justify-between">
                     <span>Subtotal ({items.length} items)</span>
                     <span data-testid="text-subtotal">₹{subtotal}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Shipping Charges</span>
+                    <span>{paymentMethod === "cod" ? "COD Shipping Charges" : "Shipping Charges"}</span>
                     <span data-testid="text-shipping">
                       {shippingCharges === 0 ? 'FREE' : `₹${shippingCharges}`}
                     </span>
                   </div>
-                  {subtotal < settingsFreeShippingThreshold && settingsShippingCharges > 0 && (
+                  {paymentMethod === "phonepe" && subtotal < settingsFreeShippingThreshold && settingsShippingCharges > 0 && (
                     <p className="text-xs text-muted-foreground">
                       Add ₹{settingsFreeShippingThreshold - subtotal} more for FREE delivery
                     </p>
