@@ -1010,9 +1010,6 @@ export default function Home() {
                           </div>
                         </div>
 
-                        {review.title && (
-                          <h5 className="font-semibold text-foreground mb-2">{review.title}</h5>
-                        )}
                         <p className="text-foreground leading-relaxed mb-4">
                           {review.review}
                         </p>

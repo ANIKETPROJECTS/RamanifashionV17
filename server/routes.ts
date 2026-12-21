@@ -722,7 +722,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/reviews", authenticateToken, async (req, res) => {
     try {
-      const { productId, rating, title, comment } = req.body;
+      const { productId, rating, comment } = req.body;
       const customerId = req.user.userId;
       
       // Verify this is a customer token (not admin)
@@ -735,11 +735,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ error: 'Customer account not found' });
       }
       
-      if (!productId || !rating || !title || !comment) {
-        return res.status(400).json({ error: 'All fields are required' });
+      if (!productId || !rating || !comment?.trim()) {
+        return res.status(400).json({ error: 'Product, rating, and review comment are required' });
       }
-      
-      if (rating < 1 || rating > 5) {
+
+      const numericRating = Number(rating);
+      if (!Number.isFinite(numericRating) || numericRating < 1 || numericRating > 5) {
         return res.status(400).json({ error: 'Rating must be between 1 and 5' });
       }
       
@@ -767,9 +768,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         productId,
         customerId,
         customerName: customer.name || 'Anonymous',
-        rating,
-        title,
-        comment,
+        rating: numericRating,
+        comment: comment.trim(),
         verifiedPurchase: !!hasPurchased,
         photos: Array.isArray(photos) ? photos : [],
       });
@@ -4330,28 +4330,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/admin/reviews", authenticateAdmin, async (req, res) => {
     try {
-      const { productId, customerName, rating, title, comment, verifiedPurchase, photos } = req.body;
-      if (!customerName || !rating || !title || !comment) {
-        return res.status(400).json({ error: 'customerName, rating, title, and comment are required' });
+      const { productId, customerName, rating, comment, verifiedPurchase, photos } = req.body;
+      if (!productId || !customerName?.trim() || !rating || !comment?.trim()) {
+        return res.status(400).json({ error: 'Product, customer name, rating, and comment are required' });
       }
-      if (rating < 1 || rating > 5) {
+
+      const numericRating = Number(rating);
+      if (!Number.isFinite(numericRating) || numericRating < 1 || numericRating > 5) {
         return res.status(400).json({ error: 'Rating must be between 1 and 5' });
       }
 
+      const product = await Product.findById(productId);
+      if (!product) {
+        return res.status(404).json({ error: 'Product not found' });
+      }
+
       const reviewData: any = {
-        customerName,
-        rating: Number(rating),
-        title,
-        comment,
+        productId: product._id,
+        customerName: customerName.trim(),
+        rating: numericRating,
+        comment: comment.trim(),
         verifiedPurchase: !!verifiedPurchase,
         photos: Array.isArray(photos) ? photos : [],
         adminCreated: true,
       };
-
-      if (productId) {
-        const product = await Product.findById(productId);
-        if (product) reviewData.productId = productId;
-      }
 
       const review = new Review(reviewData);
       await review.save();

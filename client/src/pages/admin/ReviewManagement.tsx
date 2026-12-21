@@ -53,13 +53,13 @@ import { formatDistanceToNow } from "date-fns";
 
 interface Review {
   _id: string;
-  productId: {
+  productId?: {
     _id: string;
     name: string;
     images: string[];
     category: string;
     price: number;
-  };
+  } | null;
   customerId: {
     _id: string;
     name: string;
@@ -68,7 +68,6 @@ interface Review {
   };
   customerName: string;
   rating: number;
-  title: string;
   comment: string;
   verifiedPurchase: boolean;
   helpful: number;
@@ -78,12 +77,19 @@ interface Review {
 }
 
 interface AddReviewForm {
+  productId: string;
   customerName: string;
   rating: string;
-  title: string;
   comment: string;
   verifiedPurchase: boolean;
   photos: string[];
+}
+
+interface ReviewProduct {
+  _id: string;
+  baseProductId?: string;
+  name: string;
+  category?: string;
 }
 
 export default function ReviewManagement() {
@@ -98,9 +104,9 @@ export default function ReviewManagement() {
   const [reviewToDelete, setReviewToDelete] = useState<Review | null>(null);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [addForm, setAddForm] = useState<AddReviewForm>({
+    productId: "",
     customerName: "",
     rating: "5",
-    title: "",
     comment: "",
     verifiedPurchase: false,
     photos: [],
@@ -110,6 +116,24 @@ export default function ReviewManagement() {
   const limit = 20;
 
   const adminToken = localStorage.getItem("adminToken");
+
+  const { data: productsData, isLoading: productsLoading } = useQuery<{ products: ReviewProduct[] }>({
+    queryKey: ["/api/products", "review-product-picker"],
+    queryFn: async () => {
+      const res = await fetch("/api/products?inStock=false&limit=500&sort=name&order=asc");
+      if (!res.ok) throw new Error("Failed to load products");
+      return res.json();
+    },
+    enabled: addDialogOpen && !!adminToken,
+  });
+  const reviewProducts = Array.from(
+    new Map(
+      (productsData?.products || []).map((product) => {
+        const productId = product.baseProductId || product._id;
+        return [productId, { ...product, _id: productId }] as const;
+      }),
+    ).values(),
+  ).sort((a, b) => a.name.localeCompare(b.name));
 
   const { data: reviewsData, isLoading } = useQuery<{
     reviews: Review[];
@@ -199,9 +223,11 @@ export default function ReviewManagement() {
     onSuccess: () => {
       toast({ title: "Review added successfully!" });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/reviews"], exact: false, refetchType: "all" });
+      queryClient.invalidateQueries({ queryKey: ["/api/reviews"], exact: false, refetchType: "all" });
       queryClient.invalidateQueries({ queryKey: ["/api/reviews/homepage"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/products"], exact: false, refetchType: "all" });
       setAddDialogOpen(false);
-      setAddForm({ customerName: "", rating: "5", title: "", comment: "", verifiedPurchase: false, photos: [] });
+      setAddForm({ productId: "", customerName: "", rating: "5", comment: "", verifiedPurchase: false, photos: [] });
       setPhotoFiles([]);
     },
     onError: (error: any) => {
@@ -215,8 +241,8 @@ export default function ReviewManagement() {
   };
 
   const handleAddReview = async () => {
-    if (!addForm.customerName || !addForm.title || !addForm.comment) {
-      toast({ title: "Missing fields", description: "Please fill all required fields", variant: "destructive" });
+    if (!addForm.productId || !addForm.customerName.trim() || !addForm.comment.trim()) {
+      toast({ title: "Missing fields", description: "Choose a saree and fill in the customer name and review comment.", variant: "destructive" });
       return;
     }
 
@@ -246,10 +272,10 @@ export default function ReviewManagement() {
     }
 
     addReviewMutation.mutate({
-      customerName: addForm.customerName,
+      productId: addForm.productId,
+      customerName: addForm.customerName.trim(),
       rating: Number(addForm.rating),
-      title: addForm.title,
-      comment: addForm.comment,
+      comment: addForm.comment.trim(),
       verifiedPurchase: addForm.verifiedPurchase,
       photos: uploadedPhotos,
     });
@@ -511,7 +537,7 @@ export default function ReviewManagement() {
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center gap-2 mb-1">
                                     <h4 className="text-sm font-semibold text-gray-900 dark:text-white truncate">
-                                      {review.productId?.name || 'Product Deleted'}
+                                      {review.productId?.name || 'No linked product'}
                                     </h4>
                                     {review.verifiedPurchase && (
                                       <Badge variant="default" className="bg-green-500/10 text-green-700 dark:text-green-400 hover:bg-green-500/20">
@@ -551,11 +577,8 @@ export default function ReviewManagement() {
                                 {renderStars(review.rating)}
                               </div>
 
-                              {/* Review Title and Comment */}
+                              {/* Review Comment */}
                               <div className="mb-4">
-                                <h5 className="font-semibold text-gray-900 dark:text-white mb-2">
-                                  {review.title}
-                                </h5>
                                 <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
                                   {review.comment}
                                 </p>
@@ -681,7 +704,7 @@ export default function ReviewManagement() {
           <DialogHeader>
             <DialogTitle>Add Review</DialogTitle>
             <DialogDescription>
-              Create a review on behalf of a customer. It will appear in the homepage testimonials section.
+              Create a review for a saree. It will appear beneath that product and in homepage testimonials.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
@@ -694,6 +717,28 @@ export default function ReviewManagement() {
                 onChange={(e) => setAddForm((f) => ({ ...f, customerName: e.target.value }))}
                 data-testid="input-add-customer-name"
               />
+            </div>
+
+            <div className="space-y-1">
+              <Label htmlFor="add-product">Saree *</Label>
+              <Select
+                value={addForm.productId}
+                onValueChange={(value) => setAddForm((f) => ({ ...f, productId: value }))}
+              >
+                <SelectTrigger id="add-product" data-testid="select-add-product">
+                  <SelectValue placeholder={productsLoading ? "Loading sarees..." : "Choose a saree"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {reviewProducts.map((product) => (
+                    <SelectItem key={product._id} value={product._id}>
+                      {product.name}{product.category ? ` · ${product.category}` : ""}
+                    </SelectItem>
+                  ))}
+                  {!productsLoading && reviewProducts.length === 0 && (
+                    <SelectItem value="__no-products" disabled>No products available</SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-1">
@@ -713,17 +758,6 @@ export default function ReviewManagement() {
                   <SelectItem value="1">1 Star ★</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="add-title">Review Title *</Label>
-              <Input
-                id="add-title"
-                placeholder="e.g. Absolutely stunning!"
-                value={addForm.title}
-                onChange={(e) => setAddForm((f) => ({ ...f, title: e.target.value }))}
-                data-testid="input-add-title"
-              />
             </div>
 
             <div className="space-y-1">
@@ -796,7 +830,7 @@ export default function ReviewManagement() {
             </Button>
             <Button
               onClick={handleAddReview}
-              disabled={addReviewMutation.isPending || photoUploading}
+              disabled={addReviewMutation.isPending || photoUploading || productsLoading || reviewProducts.length === 0}
               data-testid="button-submit-add-review"
             >
               {photoUploading ? "Uploading photos..." : addReviewMutation.isPending ? "Adding..." : "Add Review"}
@@ -814,10 +848,10 @@ export default function ReviewManagement() {
               Are you sure you want to delete this review? This action cannot be undone.
               <div className="mt-4 p-3 bg-pink-50 dark:bg-gray-800 rounded-lg">
                 <p className="font-semibold text-sm text-gray-900 dark:text-white mb-1">
-                  {reviewToDelete?.title}
+                  {reviewToDelete?.productId?.name || "No linked product"}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  By {reviewToDelete?.customerName} • {reviewToDelete?.rating} stars
+                  {reviewToDelete?.comment} • {reviewToDelete?.customerName} • {reviewToDelete?.rating} stars
                 </p>
               </div>
             </AlertDialogDescription>

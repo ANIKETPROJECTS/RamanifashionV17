@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { auth } from "@/lib/auth";
@@ -19,7 +18,6 @@ interface Review {
   _id: string;
   customerName: string;
   rating: number;
-  title: string;
   comment: string;
   verifiedPurchase: boolean;
   helpful: number;
@@ -49,7 +47,6 @@ export default function ReviewSection({ productId }: ReviewSectionProps) {
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [rating, setRating] = useState(5);
   const [hoverRating, setHoverRating] = useState(0);
-  const [title, setTitle] = useState("");
   const [comment, setComment] = useState("");
   const [uploadedPhotos, setUploadedPhotos] = useState<string[]>([]);
   const [uploadingCount, setUploadingCount] = useState(0);
@@ -67,7 +64,7 @@ export default function ReviewSection({ productId }: ReviewSectionProps) {
   });
 
   const createReviewMutation = useMutation({
-    mutationFn: async (reviewData: { productId: string; rating: number; title: string; comment: string; photos: string[] }) => {
+    mutationFn: async (reviewData: { productId: string; rating: number; comment: string; photos: string[] }) => {
       return await apiRequest("/api/reviews", "POST", reviewData);
     },
     onSuccess: () => {
@@ -76,7 +73,6 @@ export default function ReviewSection({ productId }: ReviewSectionProps) {
         description: "Thank you for your feedback.",
       });
       setShowReviewForm(false);
-      setTitle("");
       setComment("");
       setRating(5);
       setUploadedPhotos([]);
@@ -155,10 +151,10 @@ export default function ReviewSection({ productId }: ReviewSectionProps) {
       return;
     }
 
-    if (!title.trim() || !comment.trim()) {
+    if (!comment.trim()) {
       toast({
         title: "Error",
-        description: "Please fill in all fields",
+        description: "Please write your review.",
         variant: "destructive",
       });
       return;
@@ -167,7 +163,6 @@ export default function ReviewSection({ productId }: ReviewSectionProps) {
     createReviewMutation.mutate({
       productId,
       rating,
-      title: title.trim(),
       comment: comment.trim(),
       photos: uploadedPhotos,
     });
@@ -279,16 +274,6 @@ export default function ReviewSection({ productId }: ReviewSectionProps) {
               {renderInteractiveStars()}
             </div>
             <div>
-              <label className="block text-sm font-medium mb-2">Title</label>
-              <Input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Summarize your experience"
-                data-testid="input-review-title"
-                maxLength={100}
-              />
-            </div>
-            <div>
               <label className="block text-sm font-medium mb-2">Your Review</label>
               <Textarea
                 value={comment}
@@ -390,9 +375,6 @@ export default function ReviewSection({ productId }: ReviewSectionProps) {
                     )}
                   </div>
                   <div className="mb-2">{renderStars(review.rating)}</div>
-                  <h4 className="font-semibold mb-2" data-testid={`text-review-title-${review._id}`}>
-                    {review.title}
-                  </h4>
                   <p className="text-muted-foreground mb-3" data-testid={`text-review-comment-${review._id}`}>
                     {review.comment}
                   </p>

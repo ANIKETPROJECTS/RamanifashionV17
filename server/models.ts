@@ -385,11 +385,11 @@ orderSchema.post('deleteMany', async function() {
 
 // Review Schema
 const reviewSchema = new Schema({
-  productId: { type: Schema.Types.ObjectId, ref: 'Product' },
+  productId: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
   customerId: { type: Schema.Types.ObjectId, ref: 'Customer' },
   customerName: { type: String, required: true },
   rating: { type: Number, required: true, min: 1, max: 5 },
-  title: { type: String, required: true },
+  title: { type: String, default: '' },
   comment: { type: String, required: true },
   verifiedPurchase: { type: Boolean, default: false },
   helpful: { type: Number, default: 0 },
