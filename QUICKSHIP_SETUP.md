@@ -15,6 +15,7 @@ Set these values on the server in `.env`:
 - `QUICKSHIP_LIVE_SECRET` for live submissions
 
 Never commit `.env` or share either secret in chat. On Replit, store the selected API secret in Replit Secrets. On the VPS, put it only in the server's `.env`; `ecosystem.config.cjs` loads `.env` and passes the QuickShip values into PM2.
+For VPS live bookings, set `QUICKSHIP_MODE=live`; the current PM2 config forwards `QUICKSHIP_LIVE_SECRET` and does not pass the test secret.
 
 The PDF leaves its “Test URL” blank and directs clients to use the test secret. The configured endpoint therefore defaults to the only URL listed in the PDF; confirm with QuickShip if they later provide a distinct test URL.
 
@@ -33,6 +34,6 @@ For QuickShip, `order_amount` and `commodity_amount` use the product subtotal. F
 
 The generated QuickShip screenshot showed API secrets. Rotate the test and live secrets before adding them to the app. Also rotate any other credentials that were ever placed in the tracked `.env.example`; replacing the example file does not remove values from Git history.
 
-The API guide does not define a response schema, label/tracking API, package defaults, or test-specific URL. This integration stores and displays the create-order response as received and requires an admin to enter real parcel measurements for each shipment.
+The API guide does not define a response schema, label/tracking API, package defaults, test-specific URL, or delete/cancel endpoint. Remove a test booking from QuickShip’s portal manually, then use **Reset QuickShip test shipment** in the Admin order details to clear the local test status; this preserves the customer order and payment.
 
 QuickShip validates recipient phones as exactly 10 digits. The server automatically removes the Indian `+91` country code or trunk `0` and sends the remaining 10 digits; no separate phone entry is required.

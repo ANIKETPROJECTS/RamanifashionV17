@@ -22,7 +22,7 @@ const runtimeKeys = [
   "QUICKSHIP_CLIENT_CODE",
   "QUICKSHIP_USER_ID",
   "QUICKSHIP_WAREHOUSE_ID",
-  "QUICKSHIP_TEST_SECRET",
+  "QUICKSHIP_LIVE_SECRET",
 ];
 
 const appEnvironment = Object.fromEntries(
