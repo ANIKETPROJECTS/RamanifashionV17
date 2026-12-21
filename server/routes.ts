@@ -3967,7 +3967,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           shipment_height: String(dimensions[3]),
           shipment_shipping_mode: String(shippingMode),
           shipment_pay_mode: order.paymentMethod === "cod" ? "1" : "2",
-          order_amount: String(Number(order.total) || 0),
+          order_amount: String(Number(order.subtotal) || 0),
           cod_amount: String(codAmount),
           commodity_amount: String(Number(order.subtotal) || 0),
           shipping_amount: String(Number(order.shippingCharges) || 0),

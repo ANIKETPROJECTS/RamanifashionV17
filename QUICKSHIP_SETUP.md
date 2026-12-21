@@ -27,7 +27,7 @@ The PDF leaves its “Test URL” blank and directs clients to use the test secr
 5. Click **Create test shipment** once.
 6. Confirm the record appears in QuickShip’s **Test** section. The API response is stored on the order; this API guide does not describe AWB, label, or tracking endpoints.
 
-For COD, the request sends the remaining `codAmountDue` to the courier, not the amount already paid online. Prepaid orders send a COD amount of zero. The customer-facing shipping charges and checkout calculations are unchanged.
+For QuickShip, `order_amount` and `commodity_amount` use the product subtotal; `shipping_amount` is sent separately. This keeps QuickShip's calculated product total aligned with the product lines. For COD, the request sends the remaining `codAmountDue` to the courier, not the amount already paid online. Prepaid orders send a COD amount of zero. The customer-facing shipping charges and checkout calculations are unchanged.
 
 ## Important
 
