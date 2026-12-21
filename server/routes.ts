@@ -3330,8 +3330,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         "Landmark",
         "Phone Verified",
         "Marketing Updates",
-        "Last Login (ISO)",
-        "Joined (ISO)",
         "Date of Birth",
       ];
       const rows = (customers as any[]).map((customer) => {
@@ -3354,8 +3352,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           address.locality || address.landmark || "",
           customer.phoneVerified ? "Yes" : "No",
           customer.notifyUpdates ? "Yes" : "No",
-          toCsvDate(customer.lastLogin),
-          toCsvDate(customer.createdAt),
           toCsvDate(customer.dob),
         ];
       });
