@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -45,7 +46,9 @@ import {
   Plus,
   Upload,
   User,
-  Package
+  Package,
+  ChevronDown,
+  Check
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -107,6 +110,7 @@ export default function ReviewManagement() {
   const [linkProductId, setLinkProductId] = useState("");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [addProductSearch, setAddProductSearch] = useState("");
+  const [addProductPickerOpen, setAddProductPickerOpen] = useState(false);
   const [addForm, setAddForm] = useState<AddReviewForm>({
     productId: "",
     customerName: "",
@@ -141,6 +145,7 @@ export default function ReviewManagement() {
   const matchingReviewProducts = reviewProducts.filter((product) =>
     product.name.toLocaleLowerCase().includes(addProductSearch.trim().toLocaleLowerCase()),
   );
+  const selectedReviewProduct = reviewProducts.find((product) => product._id === addForm.productId);
 
   const { data: reviewsData, isLoading } = useQuery<{
     reviews: Review[];
@@ -255,6 +260,7 @@ export default function ReviewManagement() {
       queryClient.invalidateQueries({ queryKey: ["/api/products"], exact: false, refetchType: "all" });
       setAddDialogOpen(false);
       setAddProductSearch("");
+      setAddProductPickerOpen(false);
       setAddForm({ productId: "", customerName: "", rating: "5", comment: "", verifiedPurchase: false, photos: [] });
       setPhotoFiles([]);
     },
@@ -740,7 +746,7 @@ export default function ReviewManagement() {
       </div>
 
       {/* Add Review Dialog */}
-      <Dialog open={addDialogOpen} onOpenChange={(open) => { setAddDialogOpen(open); if (!open) { setPhotoFiles([]); setAddProductSearch(""); } }}>
+      <Dialog open={addDialogOpen} onOpenChange={(open) => { setAddDialogOpen(open); if (!open) { setPhotoFiles([]); setAddProductSearch(""); setAddProductPickerOpen(false); } }}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Add Review</DialogTitle>
@@ -760,37 +766,78 @@ export default function ReviewManagement() {
               />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="add-product-search">Search saree name</Label>
-              <Input
-                id="add-product-search"
-                type="search"
-                placeholder="Type a saree name to search"
-                value={addProductSearch}
-                onChange={(e) => setAddProductSearch(e.target.value)}
-                data-testid="input-add-product-search"
-              />
-              <Label htmlFor="add-product">Choose a saree *</Label>
-              <Select
-                value={addForm.productId}
-                onValueChange={(value) => setAddForm((f) => ({ ...f, productId: value }))}
-              >
-                <SelectTrigger id="add-product" data-testid="select-add-product">
-                  <SelectValue placeholder={productsLoading ? "Loading sarees..." : "Choose a saree"} />
-                </SelectTrigger>
-                <SelectContent>
-                  {matchingReviewProducts.map((product) => (
-                    <SelectItem key={product._id} value={product._id}>
-                      {product.name}{product.category ? ` · ${product.category}` : ""}
-                    </SelectItem>
-                  ))}
-                  {!productsLoading && matchingReviewProducts.length === 0 && (
-                    <SelectItem value="__no-matches" disabled>
-                      {reviewProducts.length === 0 ? "No products available" : "No matching sarees"}
-                    </SelectItem>
-                  )}
-                </SelectContent>
-              </Select>
+            <div className="space-y-1">
+              <Label htmlFor="add-product">Saree *</Label>
+              <Popover open={addProductPickerOpen} onOpenChange={setAddProductPickerOpen}>
+                <PopoverTrigger asChild>
+                  <div className="relative">
+                    <Input
+                      id="add-product"
+                      role="combobox"
+                      aria-label="Choose a saree"
+                      aria-expanded={addProductPickerOpen}
+                      aria-controls="add-review-product-options"
+                      placeholder={productsLoading ? "Loading sarees..." : "Choose a saree or type to search"}
+                      value={addProductSearch || selectedReviewProduct?.name || ""}
+                      onFocus={(e) => {
+                        setAddProductPickerOpen(true);
+                        if (addForm.productId) e.currentTarget.select();
+                      }}
+                      onChange={(e) => {
+                        setAddProductSearch(e.target.value);
+                        setAddForm((f) => ({ ...f, productId: "" }));
+                        setAddProductPickerOpen(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") setAddProductPickerOpen(false);
+                        if (e.key === "Enter" && matchingReviewProducts.length === 1) {
+                          e.preventDefault();
+                          const product = matchingReviewProducts[0];
+                          setAddForm((f) => ({ ...f, productId: product._id }));
+                          setAddProductSearch("");
+                          setAddProductPickerOpen(false);
+                        }
+                      }}
+                      data-testid="select-add-product"
+                    />
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  </div>
+                </PopoverTrigger>
+                <PopoverContent
+                  className="w-[var(--radix-popover-trigger-width)] p-1"
+                  align="start"
+                  onOpenAutoFocus={(e) => e.preventDefault()}
+                >
+                  <div id="add-review-product-options" role="listbox" className="max-h-60 overflow-y-auto">
+                    {productsLoading ? (
+                      <p className="px-3 py-2 text-sm text-muted-foreground">Loading sarees...</p>
+                    ) : matchingReviewProducts.length > 0 ? (
+                      matchingReviewProducts.map((product) => (
+                        <button
+                          key={product._id}
+                          type="button"
+                          role="option"
+                          aria-selected={addForm.productId === product._id}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setAddForm((f) => ({ ...f, productId: product._id }));
+                            setAddProductSearch("");
+                            setAddProductPickerOpen(false);
+                          }}
+                          className="flex w-full items-center justify-between rounded-sm px-3 py-2 text-left text-sm hover:bg-accent focus:bg-accent focus:outline-none"
+                        >
+                          <span>{product.name}{product.category ? ` · ${product.category}` : ""}</span>
+                          {addForm.productId === product._id && <Check className="h-4 w-4" />}
+                        </button>
+                      ))
+                    ) : (
+                      <p className="px-3 py-2 text-sm text-muted-foreground">
+                        {reviewProducts.length === 0 ? "No products available" : "No matching sarees"}
+                      </p>
+                    )}
+                  </div>
+                </PopoverContent>
+              </Popover>
             </div>
 
             <div className="space-y-1">

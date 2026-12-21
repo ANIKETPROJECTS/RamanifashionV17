@@ -371,7 +371,7 @@ export default function Cart() {
                   <span className="text-primary" data-testid="text-total">₹{total}</span>
                 </div>
                 {paymentMethod === "cod" && (
-                  <div className="flex justify-between text-sm text-muted-foreground mb-6">
+                  <div className="flex justify-between mb-6">
                     <span>COD due on delivery</span>
                     <span data-testid="text-cod-due">₹{subtotal}</span>
                   </div>
