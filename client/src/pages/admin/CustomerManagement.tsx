@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { useToast } from "@/hooks/use-toast";
 import {
   Table,
   TableBody,
@@ -23,7 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Search, Eye, Users, ShoppingBag, Heart, Package, ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
+import { Search, Eye, Users, ShoppingBag, Heart, Package, ChevronLeft, ChevronRight, ExternalLink, X, Download, Loader2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 
 interface CustomerStats {
@@ -102,8 +103,10 @@ interface Customer {
 
 export default function CustomerManagement() {
   const [location, setLocation] = useLocation();
+  const { toast } = useToast();
   const adminToken = localStorage.getItem("adminToken");
 
+  const [exportLoading, setExportLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("createdAt");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
@@ -212,6 +215,41 @@ export default function CustomerManagement() {
   const formatFullDate = (date: string) =>
     new Date(date).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
+  const handleExportCustomers = async () => {
+    setExportLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (searchQuery) params.set("search", searchQuery);
+      params.set("sort", sortBy);
+      params.set("order", sortOrder);
+      if (paidUsersOnly) params.set("paidUsers", "true");
+      if (filterCity) params.set("city", filterCity);
+      if (filterState) params.set("state", filterState);
+      if (lastActivityDays && lastActivityDays !== "all") params.set("lastActivityDays", lastActivityDays);
+
+      const response = await fetch(`/api/admin/customers/export/csv?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => null);
+        throw new Error(errorBody?.error || "Could not export customers");
+      }
+
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `ramani-customers-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast({ title: "Customer export downloaded", description: "All customers matching the current filters were included." });
+    } catch (error: any) {
+      toast({ title: "Customer export failed", description: error.message, variant: "destructive" });
+    } finally {
+      setExportLoading(false);
+    }
+  };
+
   const getStatusColor = (status: string) => {
     const map: Record<string, string> = {
       pending: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400",
@@ -245,9 +283,20 @@ export default function CustomerManagement() {
   return (
     <AdminLayout>
       <div className="p-6 space-y-6">
-        <div>
-          <h1 className="text-3xl font-bold" data-testid="text-page-title">Customer Management</h1>
-          <p className="text-muted-foreground">View and manage customer information</p>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold" data-testid="text-page-title">Customer Management</h1>
+            <p className="text-muted-foreground">View and manage customer information</p>
+          </div>
+          <Button
+            onClick={handleExportCustomers}
+            disabled={exportLoading}
+            className="gap-2"
+            data-testid="button-export-customers-csv"
+          >
+            {exportLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            Export Customers (CSV)
+          </Button>
         </div>
 
         <div className="grid gap-4 md:grid-cols-4">

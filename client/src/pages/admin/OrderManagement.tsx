@@ -117,6 +117,7 @@ export default function OrderManagement() {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [refundNoteEdit, setRefundNoteEdit] = useState("");
   const [exportLoading, setExportLoading] = useState(false);
+  const [pendingExportLoading, setPendingExportLoading] = useState(false);
 
   const queryParams = useMemo(() => {
     const params = new URLSearchParams();
@@ -234,6 +235,32 @@ export default function OrderManagement() {
     }
   };
 
+  const handleExportPendingCsv = async () => {
+    setPendingExportLoading(true);
+    try {
+      const res = await fetch("/api/admin/orders/export/pending/csv", {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (!res.ok) {
+        const errorBody = await res.json().catch(() => null);
+        throw new Error(errorBody?.error || "Pending order export failed");
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `ramani-pending-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast({ title: "Pending orders downloaded", description: "The CSV includes all pending orders." });
+    } catch (error: any) {
+      toast({ title: "Pending order export failed", description: error.message, variant: "destructive" });
+    } finally {
+      setPendingExportLoading(false);
+    }
+  };
+
   const getDisplayPaymentStatus = (order: Order): string => {
     if (order.orderStatus === 'cancelled' && order.paymentStatus === 'pending' && order.paymentMethod === 'cod') return 'cancelled';
     return order.paymentStatus;
@@ -287,20 +314,32 @@ export default function OrderManagement() {
       <div className="p-6 space-y-6">
 
         {/* Page Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight" data-testid="text-page-title">Order Management</h1>
             <p className="text-sm text-muted-foreground mt-1">Track and manage all customer orders</p>
           </div>
-          <Button
-            onClick={handleExportExcel}
-            disabled={exportLoading}
-            className="bg-green-600 hover:bg-green-700 text-white gap-2"
-            data-testid="button-export-excel"
-          >
-            {exportLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-            Export Paid Orders (Excel)
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              onClick={handleExportPendingCsv}
+              disabled={pendingExportLoading}
+              variant="outline"
+              className="gap-2"
+              data-testid="button-export-pending-orders-csv"
+            >
+              {pendingExportLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              Export Pending Orders (CSV)
+            </Button>
+            <Button
+              onClick={handleExportExcel}
+              disabled={exportLoading}
+              className="bg-green-600 hover:bg-green-700 text-white gap-2"
+              data-testid="button-export-excel"
+            >
+              {exportLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              Export Paid Orders (Excel)
+            </Button>
+          </div>
         </div>
 
         {/* Stats Row */}

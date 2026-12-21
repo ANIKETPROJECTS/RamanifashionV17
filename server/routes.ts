@@ -29,6 +29,24 @@ declare global {
 const JWT_SECRET = process.env.SESSION_SECRET || "";
 const ADMIN_JWT_SECRET = process.env.ADMIN_SESSION_SECRET || JWT_SECRET;
 
+function serializeCsv(headers: string[], rows: unknown[][]): string {
+  const escapeCell = (value: unknown) => {
+    const text = value == null ? "" : String(value);
+    const safeText = typeof value === "string" && /^[\s]*[=+\-@]/.test(text)
+      ? `'${text}`
+      : text;
+    return `"${safeText.replace(/"/g, '""')}"`;
+  };
+
+  return `\uFEFF${[headers, ...rows].map((row) => row.map(escapeCell).join(",")).join("\r\n")}\r\n`;
+}
+
+function toCsvDate(value: unknown): string {
+  if (!value) return "";
+  const date = new Date(value as string | number | Date);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+}
+
 // Middleware to verify JWT token
 function authenticateToken(req: Request, res: Response, next: NextFunction) {
   const authHeader = req.headers['authorization'];
@@ -3198,6 +3216,161 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Export every customer matching the current admin filters, independent of table pagination.
+  app.get("/api/admin/customers/export/csv", authenticateAdmin, async (req, res) => {
+    try {
+      const { search, sort = "createdAt", order = "desc", paidUsers, city, state, lastActivityDays } = req.query;
+      const filters: any[] = [];
+
+      if (search) {
+        const searchRegex = new RegExp(search as string, "i");
+        filters.push({
+          $or: [
+            { phone: searchRegex },
+            { name: searchRegex },
+            { email: searchRegex },
+          ],
+        });
+      }
+
+      if (paidUsers === "true") {
+        const paidCustomerIds = await Order.find({ paymentStatus: "paid" }).distinct("userId").lean();
+        filters.push({ _id: { $in: paidCustomerIds } });
+      }
+
+      if (city || state) {
+        const addressQuery: any = {};
+        if (city) addressQuery.city = new RegExp(city as string, "i");
+        if (state) addressQuery.state = new RegExp(state as string, "i");
+        const matchingCustomerIds = await Address.find(addressQuery).distinct("userId").lean();
+        filters.push({ _id: { $in: matchingCustomerIds } });
+      }
+
+      if (lastActivityDays && lastActivityDays !== "all") {
+        const days = Number.parseInt(lastActivityDays as string, 10);
+        if (Number.isFinite(days) && days >= 0) {
+          const dateThreshold = new Date();
+          dateThreshold.setDate(dateThreshold.getDate() - days);
+          filters.push({ lastLogin: { $gte: dateThreshold } });
+        }
+      }
+
+      const customerQuery = filters.length ? { $and: filters } : {};
+      const sortField = ["createdAt", "lastLogin", "name", "phone"].includes(sort as string)
+        ? sort as string
+        : "createdAt";
+      const customers = await Customer.find(customerQuery)
+        .sort({ [sortField]: order === "asc" ? 1 : -1 })
+        .lean();
+      const customerIds = customers.map((customer: any) => customer._id);
+      const paidOrderStatuses = ["approved", "processing", "shipped", "delivered"];
+
+      const [orderStats, wishlists, addresses, recentOrders] = customerIds.length
+        ? await Promise.all([
+            Order.aggregate([
+              { $match: { userId: { $in: customerIds } } },
+              {
+                $group: {
+                  _id: "$userId",
+                  totalOrders: { $sum: 1 },
+                  totalSpent: {
+                    $sum: {
+                      $cond: [
+                        { $in: ["$orderStatus", paidOrderStatuses] },
+                        { $ifNull: ["$total", 0] },
+                        0,
+                      ],
+                    },
+                  },
+                },
+              },
+            ]),
+            Wishlist.find({ userId: { $in: customerIds } }).select("userId items").lean(),
+            Address.find({ userId: { $in: customerIds } })
+              .sort({ isDefault: -1, createdAt: -1 })
+              .lean(),
+            Order.find({ userId: { $in: customerIds } })
+              .sort({ createdAt: -1 })
+              .select("userId shippingAddress.fullName")
+              .lean(),
+          ])
+        : [[], [], [], []];
+
+      const orderStatsByCustomer = new Map(orderStats.map((entry: any) => [String(entry._id), entry]));
+      const wishlistCountByCustomer = new Map(
+        wishlists.map((wishlist: any) => [
+          String(wishlist.userId),
+          (wishlist.items || []).filter((item: any) => item?.productId).length,
+        ]),
+      );
+      const addressByCustomer = new Map<string, any>();
+      for (const address of addresses as any[]) {
+        const customerId = String(address.userId);
+        if (!addressByCustomer.has(customerId)) addressByCustomer.set(customerId, address);
+      }
+      const shippingNameByCustomer = new Map<string, string>();
+      for (const orderRecord of recentOrders as any[]) {
+        const customerId = String(orderRecord.userId);
+        if (!shippingNameByCustomer.has(customerId)) {
+          shippingNameByCustomer.set(customerId, orderRecord.shippingAddress?.fullName || "");
+        }
+      }
+
+      const headers = [
+        "Customer ID",
+        "Phone",
+        "Name",
+        "Email",
+        "Total Orders",
+        "Total Spent (INR)",
+        "Wishlist Items",
+        "City",
+        "State",
+        "Pincode",
+        "Street Address",
+        "Landmark",
+        "Phone Verified",
+        "Marketing Updates",
+        "Last Login (ISO)",
+        "Joined (ISO)",
+        "Date of Birth",
+      ];
+      const rows = (customers as any[]).map((customer) => {
+        const customerId = String(customer._id);
+        const stats = orderStatsByCustomer.get(customerId) as any;
+        const address = addressByCustomer.get(customerId) || customer.address || {};
+        const customerName = customer.name || shippingNameByCustomer.get(customerId) || "";
+
+        return [
+          customerId,
+          customer.phone || "",
+          customerName,
+          customer.email || "",
+          stats?.totalOrders || 0,
+          stats?.totalSpent || 0,
+          wishlistCountByCustomer.get(customerId) || 0,
+          address.city || "",
+          address.state || "",
+          address.pincode || "",
+          address.address || address.street || "",
+          address.locality || address.landmark || "",
+          customer.phoneVerified ? "Yes" : "No",
+          customer.notifyUpdates ? "Yes" : "No",
+          toCsvDate(customer.lastLogin),
+          toCsvDate(customer.createdAt),
+          toCsvDate(customer.dob),
+        ];
+      });
+
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      res.setHeader("Content-Disposition", `attachment; filename="ramani-customers-${dateStamp}.csv"`);
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.send(serializeCsv(headers, rows));
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "Customer export failed" });
+    }
+  });
+
   // Get a single customer by ID with full details
   app.get("/api/admin/customers/:id", authenticateAdmin, async (req, res) => {
     try {
@@ -3445,6 +3618,79 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.send(buf);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Export all orders whose order status is pending, independent of table filters and pagination.
+  app.get("/api/admin/orders/export/pending/csv", authenticateAdmin, async (_req, res) => {
+    try {
+      const orders = await Order.find({ orderStatus: "pending" })
+        .populate("userId", "name email phone")
+        .sort({ createdAt: -1 })
+        .lean();
+
+      const headers = [
+        "Order Number",
+        "Date (ISO)",
+        "Customer Name",
+        "Customer Phone",
+        "Customer Email",
+        "Items",
+        "Subtotal (INR)",
+        "Shipping (INR)",
+        "Tax (INR)",
+        "Discount (INR)",
+        "Total (INR)",
+        "Payment Method",
+        "Payment Status",
+        "Order Status",
+        "Shipping Address",
+        "Locality",
+        "City",
+        "State",
+        "Pincode",
+        "Landmark",
+      ];
+      const rows = (orders as any[]).map((order) => {
+        const customer = order.userId && typeof order.userId === "object" ? order.userId : {};
+        const address = order.shippingAddress || {};
+        const items = (order.items || [])
+          .map((item: any) => {
+            const options = [item.selectedColor, item.selectedSize].filter(Boolean).join(", ");
+            return `${item.name || "Item"}${options ? ` (${options})` : ""} x${item.quantity || 0} @ ${item.price || 0}`;
+          })
+          .join(" | ");
+
+        return [
+          order.orderNumber || "",
+          toCsvDate(order.createdAt),
+          customer.name || address.fullName || "",
+          customer.phone || address.phone || "",
+          customer.email || "",
+          items,
+          order.subtotal || 0,
+          order.shippingCharges || 0,
+          order.tax || 0,
+          order.discount || 0,
+          order.total || 0,
+          order.paymentMethod || "",
+          order.paymentStatus || "",
+          order.orderStatus || "",
+          address.address || "",
+          address.locality || "",
+          address.city || "",
+          address.state || "",
+          address.pincode || "",
+          address.landmark || "",
+        ];
+      });
+
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      res.setHeader("Content-Disposition", `attachment; filename="ramani-pending-orders-${dateStamp}.csv"`);
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.send(serializeCsv(headers, rows));
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "Pending order export failed" });
     }
   });
 
