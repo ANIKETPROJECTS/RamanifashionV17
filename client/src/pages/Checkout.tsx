@@ -124,7 +124,10 @@ export default function Checkout() {
 
   const settingsShippingCharges = (settings as any)?.shippingCharges ?? 0;
   const settingsFreeShippingThreshold = (settings as any)?.freeShippingThreshold ?? 999;
-  const shippingCharges = subtotal >= settingsFreeShippingThreshold ? 0 : settingsShippingCharges;
+  const regularShippingCharges = subtotal >= settingsFreeShippingThreshold ? 0 : settingsShippingCharges;
+  const shippingCharges = paymentMethod === "cod"
+    ? ((settings as any)?.codShippingCharges ?? 0)
+    : regularShippingCharges;
   const total = subtotal + shippingCharges;
 
   const handleAddAddress = (e: React.FormEvent) => {
@@ -335,16 +338,13 @@ export default function Checkout() {
               </CardHeader>
               <CardContent>
                 <RadioGroup value={paymentMethod} onValueChange={setPaymentMethod}>
-                  {/* COD hidden — uncomment to re-enable */}
-                  <div className="hidden">
-                    <div className="flex items-center space-x-2 p-3 border rounded-md hover-elevate">
-                      <RadioGroupItem value="cod" id="cod" data-testid="radio-cod" />
-                      <Label htmlFor="cod" className="flex-1 cursor-pointer">
-                        Cash on Delivery
-                      </Label>
-                    </div>
+                  <div className={`flex items-center space-x-2 p-3 border rounded-md hover-elevate ${paymentMethod === "cod" ? "border-primary bg-primary/5" : ""}`}>
+                    <RadioGroupItem value="cod" id="cod" data-testid="radio-cod" />
+                    <Label htmlFor="cod" className="flex-1 cursor-pointer">
+                      Cash on Delivery
+                    </Label>
                   </div>
-                  <div className="flex items-center space-x-2 p-3 border rounded-md border-primary bg-primary/5">
+                  <div className={`flex items-center space-x-2 p-3 border rounded-md hover-elevate ${paymentMethod === "phonepe" ? "border-primary bg-primary/5" : ""}`}>
                     <RadioGroupItem value="phonepe" id="phonepe" data-testid="radio-phonepe" />
                     <Label htmlFor="phonepe" className="flex-1 cursor-pointer font-medium">
                       PhonePe / UPI / Cards / Net Banking
@@ -380,7 +380,7 @@ export default function Checkout() {
                     <span data-testid="text-subtotal">₹{subtotal}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Shipping</span>
+                    <span>{paymentMethod === "cod" ? "COD Shipping Charges" : "Shipping"}</span>
                     <span data-testid="text-shipping">{shippingCharges === 0 ? 'FREE' : `₹${shippingCharges}`}</span>
                   </div>
                 </div>

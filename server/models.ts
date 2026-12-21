@@ -457,6 +457,7 @@ reviewSchema.post('deleteMany', async function() {
 // Settings Schema (for configurable app settings)
 const settingsSchema = new Schema({
   shippingCharges: { type: Number, default: 0 },
+  codShippingCharges: { type: Number, default: 0 },
   freeShippingThreshold: { type: Number, default: 999 },
   homeCircles: { type: [Schema.Types.Mixed], default: [] },
   showRamaniBanner: { type: Boolean, default: true },

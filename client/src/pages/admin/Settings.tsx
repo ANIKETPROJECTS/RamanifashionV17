@@ -16,6 +16,7 @@ export default function Settings() {
   const adminToken = localStorage.getItem("adminToken");
 
   const [shippingCharges, setShippingCharges] = useState("0");
+  const [codShippingCharges, setCodShippingCharges] = useState("0");
   const [freeShippingThreshold, setFreeShippingThreshold] = useState("999");
 
   const { data: settings, isLoading } = useQuery({
@@ -26,12 +27,13 @@ export default function Settings() {
   useEffect(() => {
     if (settings) {
       setShippingCharges(((settings as any).shippingCharges ?? 0).toString());
+      setCodShippingCharges(((settings as any).codShippingCharges ?? 0).toString());
       setFreeShippingThreshold(((settings as any).freeShippingThreshold ?? 999).toString());
     }
   }, [settings]);
 
   const updateSettingsMutation = useMutation({
-    mutationFn: (data: { shippingCharges: number; freeShippingThreshold: number }) =>
+    mutationFn: (data: { shippingCharges: number; codShippingCharges: number; freeShippingThreshold: number }) =>
       apiRequest("/api/admin/settings", "PUT", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/settings"] });
@@ -54,6 +56,7 @@ export default function Settings() {
     e.preventDefault();
     
     const charges = parseFloat(shippingCharges);
+    const codCharges = parseFloat(codShippingCharges);
     const threshold = parseFloat(freeShippingThreshold);
 
     if (isNaN(charges) || charges < 0) {
@@ -61,6 +64,15 @@ export default function Settings() {
         title: "Invalid shipping charges", 
         description: "Please enter a valid non-negative number",
         variant: "destructive" 
+      });
+      return;
+    }
+
+    if (isNaN(codCharges) || codCharges < 0) {
+      toast({
+        title: "Invalid COD shipping charges",
+        description: "Please enter a valid non-negative number",
+        variant: "destructive"
       });
       return;
     }
@@ -76,6 +88,7 @@ export default function Settings() {
 
     updateSettingsMutation.mutate({
       shippingCharges: charges,
+      codShippingCharges: codCharges,
       freeShippingThreshold: threshold
     });
   };
@@ -129,6 +142,23 @@ export default function Settings() {
                   </div>
 
                   <div className="space-y-2">
+                    <Label htmlFor="codShippingCharges">COD Shipping Charges (₹)</Label>
+                    <Input
+                      id="codShippingCharges"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={codShippingCharges}
+                      onChange={(e) => setCodShippingCharges(e.target.value)}
+                      placeholder="Enter COD shipping charges"
+                      data-testid="input-cod-shipping-charges"
+                    />
+                    <p className="text-sm text-muted-foreground">
+                      Shipping amount charged instead of regular shipping when the customer chooses Cash on Delivery.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
                     <Label htmlFor="freeShippingThreshold">Free Shipping Threshold (₹)</Label>
                     <Input
                       id="freeShippingThreshold"
@@ -150,13 +180,15 @@ export default function Settings() {
                       <h4 className="font-medium mb-2 text-sm">Current Configuration:</h4>
                       <ul className="text-sm text-muted-foreground space-y-1">
                         <li>• Shipping Charges: ₹{shippingCharges}</li>
+                        <li>• COD Shipping Charges: ₹{codShippingCharges}</li>
                         <li>• Free Shipping On Orders: ₹{freeShippingThreshold}+</li>
                         <li>
-                          • Orders below ₹{freeShippingThreshold} will be charged ₹{shippingCharges}
+                          • Online orders below ₹{freeShippingThreshold} will be charged ₹{shippingCharges}
                         </li>
                         <li>
-                          • Orders ₹{freeShippingThreshold} or above get FREE shipping
+                          • Online orders ₹{freeShippingThreshold} or above get FREE shipping
                         </li>
+                        <li>• COD orders use COD Shipping Charges instead of regular shipping</li>
                       </ul>
                     </div>
 

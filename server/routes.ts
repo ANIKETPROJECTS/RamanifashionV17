@@ -1660,10 +1660,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const sequence = String(todayCount + 1).padStart(2, '0');
       const orderNumber = `RM${dateStr}${sequence}`;
 
+      const storeSettings = await Settings.findOne();
+      const orderSubtotal = Number(req.body.subtotal) || 0;
+      const calculatedShippingCharges = req.body.paymentMethod === 'cod'
+        ? Number(storeSettings?.codShippingCharges ?? 0)
+        : orderSubtotal >= Number(storeSettings?.freeShippingThreshold ?? 999)
+          ? 0
+          : Number(storeSettings?.shippingCharges ?? 0);
+
       const order = new Order({
         userId: (req as any).user.userId,
         orderNumber,
-        ...req.body
+        ...req.body,
+        shippingCharges: calculatedShippingCharges,
+        total: orderSubtotal + calculatedShippingCharges,
       });
 
       await order.save();
@@ -4820,6 +4830,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!settings) {
         settings = await Settings.create({
           shippingCharges: 0,
+          codShippingCharges: 0,
           freeShippingThreshold: 999
         });
       }
@@ -4834,7 +4845,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       let settings = await Settings.findOne();
       if (!settings) {
-        settings = await Settings.create({ shippingCharges: 0, freeShippingThreshold: 999 });
+        settings = await Settings.create({ shippingCharges: 0, codShippingCharges: 0, freeShippingThreshold: 999 });
       }
       res.json({ homeCircles: settings.homeCircles || [] });
     } catch (error: any) {
@@ -4869,6 +4880,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!settings) {
         settings = await Settings.create({
           shippingCharges: 0,
+          codShippingCharges: 0,
           freeShippingThreshold: 999
         });
       }
@@ -4881,10 +4893,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.put("/api/admin/settings", authenticateAdmin, async (req, res) => {
     try {
-      const { shippingCharges, freeShippingThreshold } = req.body;
+      const { shippingCharges, codShippingCharges, freeShippingThreshold } = req.body;
       
       if (shippingCharges !== undefined && shippingCharges < 0) {
         return res.status(400).json({ error: 'Shipping charges cannot be negative' });
+      }
+
+      if (codShippingCharges !== undefined && (!Number.isFinite(Number(codShippingCharges)) || Number(codShippingCharges) < 0)) {
+        return res.status(400).json({ error: 'COD shipping charges cannot be negative' });
       }
       
       if (freeShippingThreshold !== undefined && freeShippingThreshold < 0) {
@@ -4896,12 +4912,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!settings) {
         settings = await Settings.create({
           shippingCharges: shippingCharges ?? 0,
+          codShippingCharges: codShippingCharges ?? 0,
           freeShippingThreshold: freeShippingThreshold ?? 999,
           updatedBy: req.admin.username,
           updatedAt: new Date()
         });
       } else {
         if (shippingCharges !== undefined) settings.shippingCharges = shippingCharges;
+        if (codShippingCharges !== undefined) settings.codShippingCharges = codShippingCharges;
         if (freeShippingThreshold !== undefined) settings.freeShippingThreshold = freeShippingThreshold;
         settings.updatedBy = req.admin.username;
         settings.updatedAt = new Date();

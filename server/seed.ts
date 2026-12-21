@@ -543,6 +543,7 @@ export async function seedDatabase() {
       console.log('🌱 Initializing default settings...');
       settings = await Settings.create({
         shippingCharges: 0,
+        codShippingCharges: 0,
         freeShippingThreshold: 999
       });
       console.log('✅ Settings initialized with shipping charges: ₹0, free shipping threshold: ₹999');
