@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Switch, Route } from "wouter";
+import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { subscribeToReviewUpdates } from "./lib/reviewSync";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -13,7 +13,6 @@ import ProductDetail from "@/pages/ProductDetail";
 import Cart from "@/pages/Cart";
 import Checkout from "@/pages/Checkout";
 import PaymentCallback from "@/pages/PaymentCallback";
-import Admin from "@/pages/Admin";
 import Occasions from "@/pages/Occasions";
 import Collections from "@/pages/Collections";
 import AboutUs from "@/pages/AboutUs";
@@ -72,7 +71,9 @@ function Router() {
       <Route path="/faq" component={FAQ} />
       <Route path="/size-guide" component={SizeGuide} />
       <Route path="/admin/ramanifashionlogin" component={AdminLogin} />
-      <Route path="/admin" component={Admin} />
+      <Route path="/admin">
+        <Redirect to="/admin/dashboard" />
+      </Route>
       <Route path="/admin/dashboard" component={AdminDashboard} />
       <Route path="/admin/products" component={ProductManagement} />
       <Route path="/admin/inventory" component={InventoryManagement} />
