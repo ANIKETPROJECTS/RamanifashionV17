@@ -40,7 +40,7 @@ export default function Settings() {
       queryClient.invalidateQueries({ queryKey: ["/api/settings"] });
       toast({ 
         title: "Settings updated successfully!",
-        description: "Shipping settings have been saved."
+        description: "Shipping and COD advance settings have been saved."
       });
     },
     onError: (error: any) => {
@@ -119,7 +119,7 @@ export default function Settings() {
                   <CardTitle>Shipping Settings</CardTitle>
                 </div>
                 <CardDescription>
-                  Configure shipping charges and free shipping threshold for your store
+                  Configure regular shipping and the online advance collected for COD orders
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -142,7 +142,7 @@ export default function Settings() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="codShippingCharges">COD Shipping Charges (₹)</Label>
+                    <Label htmlFor="codShippingCharges">COD Advance Payment (₹)</Label>
                     <Input
                       id="codShippingCharges"
                       type="number"
@@ -150,11 +150,11 @@ export default function Settings() {
                       step="1"
                       value={codShippingCharges}
                       onChange={(e) => setCodShippingCharges(e.target.value)}
-                      placeholder="Enter COD shipping charges"
+                      placeholder="Enter COD advance amount"
                       data-testid="input-cod-shipping-charges"
                     />
                     <p className="text-sm text-muted-foreground">
-                      Shipping amount charged instead of regular shipping when the customer chooses Cash on Delivery.
+                      Collected online through the existing PhonePe payment flow to confirm COD. The product amount remains due on delivery.
                     </p>
                   </div>
 
@@ -180,7 +180,7 @@ export default function Settings() {
                       <h4 className="font-medium mb-2 text-sm">Current Configuration:</h4>
                       <ul className="text-sm text-muted-foreground space-y-1">
                         <li>• Shipping Charges: ₹{shippingCharges}</li>
-                        <li>• COD Shipping Charges: ₹{codShippingCharges}</li>
+                        <li>• COD Advance Collected Online: ₹{codShippingCharges}</li>
                         <li>• Free Shipping On Orders: ₹{freeShippingThreshold}+</li>
                         <li>
                           • Online orders below ₹{freeShippingThreshold} will be charged ₹{shippingCharges}
@@ -188,7 +188,7 @@ export default function Settings() {
                         <li>
                           • Online orders ₹{freeShippingThreshold} or above get FREE shipping
                         </li>
-                        <li>• COD orders use COD Shipping Charges instead of regular shipping</li>
+                        <li>• COD orders collect this advance online; the product subtotal remains due on delivery</li>
                       </ul>
                     </div>
 
@@ -197,7 +197,7 @@ export default function Settings() {
                       disabled={updateSettingsMutation.isPending || isLoading}
                       data-testid="button-save-shipping-settings"
                     >
-                      {updateSettingsMutation.isPending ? "Saving..." : "Save Shipping Settings"}
+                      {updateSettingsMutation.isPending ? "Saving..." : "Save Payment & Shipping Settings"}
                     </Button>
                   </div>
                 </form>

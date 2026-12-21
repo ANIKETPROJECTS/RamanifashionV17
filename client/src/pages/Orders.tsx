@@ -27,6 +27,9 @@ export default function Orders() {
   useEffect(() => {
     if (!isLoading && orders && Array.isArray(orders)) {
       console.log('[ORDERS PAGE] Checking for pending payments...');
+      if (orders.some((order: any) => order.paymentMethod === 'cod' && order.codAdvanceStatus === 'paid')) {
+        sessionStorage.removeItem("checkoutPaymentMethod");
+      }
       orders.forEach((order: any) => {
         if (order.paymentStatus === 'pending' && order.phonePeMerchantOrderId) {
           console.log('[ORDERS PAGE] Found pending payment, checking status for:', order.phonePeMerchantOrderId);
@@ -35,8 +38,8 @@ export default function Orders() {
           apiRequest(`/api/payment/phonepe/status/${order.phonePeMerchantOrderId}`, 'GET')
             .then((response: any) => {
               console.log('[ORDERS PAGE] Status check response:', response);
-              if (response.state === 'COMPLETED' || response.state === 'PAYMENT_SUCCESS') {
-                console.log('[ORDERS PAGE] Payment completed! Refreshing orders...');
+              if (response.state !== 'PENDING') {
+                console.log('[ORDERS PAGE] Payment status changed! Refreshing orders...');
                 queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
               }
             })
@@ -53,6 +56,7 @@ export default function Orders() {
   const getPaymentStatusColor = (status: string) => {
     const colors: Record<string, string> = {
       pending: "bg-yellow-100 text-yellow-800",
+      partially_paid: "bg-amber-100 text-amber-800",
       paid: "bg-green-100 text-green-800",
       failed: "bg-red-100 text-red-800",
     };
@@ -160,7 +164,9 @@ export default function Orders() {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Badge className={getPaymentStatusColor(order.paymentStatus)} data-testid={`badge-payment-status-${order._id}`}>
-                      {order.paymentStatus === 'paid' 
+                      {order.paymentStatus === 'partially_paid'
+                        ? `Advance paid ₹${(order.amountPaid || 0).toLocaleString()} · ₹${(order.codAmountDue || 0).toLocaleString()} COD due`
+                        : order.paymentStatus === 'paid'
                         ? `Paid via ${getPaymentMethodDisplay(order.paymentMethod)}` 
                         : order.paymentStatus === 'pending' 
                           ? 'Payment Pending' 
@@ -237,11 +243,25 @@ export default function Orders() {
                           <span data-testid={`text-subtotal-${order._id}`}>₹{order.subtotal.toLocaleString()}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-muted-foreground">Shipping</span>
+                          <span className="text-muted-foreground">
+                            {order.paymentMethod === 'cod' && Number(order.codAdvanceAmount) > 0 ? 'COD advance (paid online)' : 'Shipping'}
+                          </span>
                           <span data-testid={`text-shipping-${order._id}`}>
                             {order.shippingCharges === 0 ? "Free" : `₹${order.shippingCharges}`}
                           </span>
                         </div>
+                        {order.paymentMethod === 'cod' && Number(order.codAdvanceAmount) > 0 && (
+                          <>
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Paid online</span>
+                              <span data-testid={`text-paid-${order._id}`}>₹{(order.amountPaid || 0).toLocaleString()}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">COD due on delivery</span>
+                              <span data-testid={`text-cod-due-${order._id}`}>₹{(order.codAmountDue || order.subtotal).toLocaleString()}</span>
+                            </div>
+                          </>
+                        )}
                         {order.discount > 0 && (
                           <div className="flex justify-between text-green-600">
                             <span>Discount</span>

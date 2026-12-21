@@ -73,8 +73,11 @@ export default function Checkout() {
     onSuccess: (data: any) => {
       if (paymentMethod === "phonepe") {
         initiatePhonePePayment(data._id, total);
+      } else if (paymentMethod === "cod" && codAdvanceAmount > 0) {
+        initiatePhonePePayment(data._id, data.codAdvanceAmount ?? codAdvanceAmount);
       } else {
         queryClient.invalidateQueries({ queryKey: ["/api/cart"] });
+        sessionStorage.removeItem("checkoutPaymentMethod");
         toast({ title: "Order placed successfully!" });
         setLocation("/orders");
       }
@@ -131,6 +134,7 @@ export default function Checkout() {
   }, 0);
 
   const settingsShippingCharges = (settings as any)?.shippingCharges ?? 0;
+  const codAdvanceAmount = (settings as any)?.codShippingCharges ?? 0;
   const settingsFreeShippingThreshold = (settings as any)?.freeShippingThreshold ?? 999;
   const regularShippingCharges = subtotal >= settingsFreeShippingThreshold ? 0 : settingsShippingCharges;
   const shippingCharges = paymentMethod === "cod"
@@ -352,6 +356,11 @@ export default function Checkout() {
                       Cash on Delivery
                     </Label>
                   </div>
+                  {paymentMethod === "cod" && codAdvanceAmount > 0 && (
+                    <p className="text-xs text-muted-foreground px-3">
+                      Pay ₹{codAdvanceAmount} through PhonePe to confirm. ₹{subtotal.toLocaleString("en-IN")} is due on delivery.
+                    </p>
+                  )}
                   <div className={`flex items-center space-x-2 p-3 border rounded-md hover-elevate ${paymentMethod === "phonepe" ? "border-primary bg-primary/5" : ""}`}>
                     <RadioGroupItem value="phonepe" id="phonepe" data-testid="radio-phonepe" />
                     <Label htmlFor="phonepe" className="flex-1 cursor-pointer font-medium">
@@ -388,7 +397,7 @@ export default function Checkout() {
                     <span data-testid="text-subtotal">₹{subtotal}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>{paymentMethod === "cod" ? "COD Shipping Charges" : "Shipping"}</span>
+                    <span>{paymentMethod === "cod" ? "COD advance (pay now)" : "Shipping"}</span>
                     <span data-testid="text-shipping">{shippingCharges === 0 ? 'FREE' : `₹${shippingCharges}`}</span>
                   </div>
                 </div>
@@ -399,14 +408,26 @@ export default function Checkout() {
                   <span>Total</span>
                   <span className="text-primary" data-testid="text-total">₹{total}</span>
                 </div>
+                {paymentMethod === "cod" && (
+                  <div className="flex justify-between text-sm text-muted-foreground">
+                    <span>COD due on delivery</span>
+                    <span data-testid="text-cod-due">₹{subtotal}</span>
+                  </div>
+                )}
 
                 <Button
                   className="w-full"
                   onClick={handlePlaceOrder}
-                  disabled={!selectedAddress || createOrderMutation.isPending}
+                  disabled={!selectedAddress || createOrderMutation.isPending || phonePePaymentMutation.isPending}
                   data-testid="button-place-order"
                 >
-                  Place Order
+                  {createOrderMutation.isPending || phonePePaymentMutation.isPending
+                    ? "Processing..."
+                    : paymentMethod === "cod" && codAdvanceAmount > 0
+                      ? `Pay ₹${codAdvanceAmount} Advance & Place COD Order`
+                      : paymentMethod === "cod"
+                        ? "Place COD Order"
+                        : "Place Order"}
                 </Button>
               </CardContent>
             </Card>

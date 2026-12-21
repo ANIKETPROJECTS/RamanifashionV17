@@ -1553,8 +1553,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Helper: deduct inventory for a list of order items (used for COD on order creation,
-  // and for PhonePe orders only after payment is confirmed).
+  // Deduct inventory only after an order is confirmed, including COD after its required advance is verified.
   async function deductInventoryForItems(items: any[]) {
     for (const item of items) {
       try {
@@ -1609,9 +1608,99 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   }
 
+  async function applyPhonePeOrderPayment(order: any, providerState: string, paymentDetails: any, transactionId?: string, amountInPaisa?: number) {
+    let state = String(providerState || 'PENDING').toUpperCase();
+    let details = paymentDetails || {};
+    let transaction = transactionId;
+    let receivedAmount = Number(amountInPaisa);
+    const isCodAdvance = order.paymentMethod === 'cod' && Number(order.codAdvanceAmount) > 0;
+
+    if (isCodAdvance && (state === 'COMPLETED' || state === 'PAYMENT_SUCCESS') && !Number.isFinite(receivedAmount)) {
+      const verified = await phonePeService.checkOrderStatus(order.phonePeMerchantOrderId);
+      if (verified.success) {
+        state = String(verified.state || state).toUpperCase();
+        details = verified.paymentDetails || details;
+        transaction = verified.transactionId || transaction;
+        receivedAmount = Number(verified.amount);
+      }
+    }
+
+    const success = state === 'COMPLETED' || state === 'PAYMENT_SUCCESS';
+    const failure = state === 'FAILED' || state === 'PAYMENT_FAILED' || state === 'PAYMENT_ERROR';
+    const expectedAmount = isCodAdvance ? Number(order.codAdvanceAmount) : Number(order.total);
+    const expectedAmountInPaisa = Math.round(expectedAmount * 100);
+    const amountMatches = Number.isFinite(receivedAmount) && Math.round(receivedAmount) === expectedAmountInPaisa;
+    const needsReview = isCodAdvance && success && !amountMatches;
+
+    let paymentStatus = 'pending';
+    if (success) paymentStatus = isCodAdvance ? 'partially_paid' : 'paid';
+    if (failure) paymentStatus = 'failed';
+
+    const update: Record<string, any> = {
+      phonePePaymentState: needsReview ? 'AMOUNT_MISMATCH' : state,
+      phonePePaymentDetails: needsReview
+        ? { ...details, expectedAmount: expectedAmountInPaisa, receivedAmount: Number.isFinite(receivedAmount) ? receivedAmount : null }
+        : details,
+      paymentStatus: needsReview ? 'partially_paid' : paymentStatus,
+      updatedAt: new Date(),
+    };
+    if (transaction) update.phonePeTransactionId = transaction;
+
+    if (isCodAdvance) {
+      update.codAdvanceStatus = needsReview ? 'review' : success ? 'paid' : failure ? 'failed' : 'pending';
+      update.amountPaid = success && Number.isFinite(receivedAmount) ? Math.round(receivedAmount) / 100 : 0;
+      update.codAmountDue = Number(order.subtotal) || 0;
+      update.paymentReviewRequired = needsReview;
+      if (needsReview) update.orderStatus = order.orderStatus;
+    } else {
+      update.amountPaid = success ? Number(order.total) : 0;
+      update.codAmountDue = 0;
+      if (success) update.orderStatus = 'processing';
+    }
+
+    const alreadyConfirmed = isCodAdvance
+      ? order.codAdvanceStatus === 'paid' || order.codAdvanceStatus === 'review'
+      : order.paymentStatus === 'paid';
+    if (alreadyConfirmed) {
+      return { order, changed: false, paymentStatus: order.paymentStatus, state, needsReview };
+    }
+
+    const filter = isCodAdvance
+      ? { _id: order._id, codAdvanceStatus: { $nin: ['paid', 'review'] } }
+      : { _id: order._id, paymentStatus: { $ne: 'paid' } };
+    const updatedOrder = await Order.findOneAndUpdate(filter, update, { new: true });
+    if (!updatedOrder) {
+      const latestOrder = await Order.findById(order._id);
+      return { order: latestOrder || order, changed: false, paymentStatus: latestOrder?.paymentStatus || order.paymentStatus, state, needsReview };
+    }
+
+    if (success && !needsReview) {
+      const inventoryClaim = await Order.findOneAndUpdate(
+        { _id: order._id, inventoryDeducted: { $ne: true } },
+        { $set: { inventoryDeducted: true } },
+      );
+      if (inventoryClaim && order.items?.length) {
+        await deductInventoryForItems(order.items as any[]);
+      }
+
+      await Cart.findOneAndUpdate(
+        { userId: order.userId },
+        { items: [], updatedAt: new Date() },
+      );
+      sendNewOrderEmail(updatedOrder).catch(() => {});
+    }
+
+    return { order: updatedOrder, changed: true, paymentStatus: updatedOrder.paymentStatus, state, needsReview };
+  }
+
   app.post("/api/orders", authenticateToken, async (req, res) => {
     try {
       const { items } = req.body;
+      if (!['cod', 'phonepe'].includes(req.body.paymentMethod)) {
+        return res.status(400).json({ error: 'Choose a valid payment method' });
+      }
+      const validatedOrderItems: any[] = [];
+      let calculatedSubtotal = 0;
 
       // Validate stock for each item before creating the order
       if (Array.isArray(items) && items.length > 0) {
@@ -1645,7 +1734,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
               productName: (product as any).name,
             });
           }
+
+          const quantity = Number(item.quantity);
+          const unitPrice = Number((product as any).price);
+          if (!Number.isInteger(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) {
+            return res.status(400).json({ error: 'Order contains an invalid quantity or price' });
+          }
+          calculatedSubtotal += unitPrice * quantity;
+          validatedOrderItems.push({
+            ...item,
+            name: (product as any).name,
+            price: unitPrice,
+            quantity,
+          });
         }
+      } else {
+        return res.status(400).json({ error: 'The order must include at least one item' });
       }
 
       // Generate sequential order number: RM + YYYYMMDD + 2-digit sequence
@@ -1661,32 +1765,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const orderNumber = `RM${dateStr}${sequence}`;
 
       const storeSettings = await Settings.findOne();
-      const orderSubtotal = Number(req.body.subtotal) || 0;
-      const calculatedShippingCharges = req.body.paymentMethod === 'cod'
+      const orderSubtotal = calculatedSubtotal;
+      const codAdvanceAmount = req.body.paymentMethod === 'cod'
         ? Number(storeSettings?.codShippingCharges ?? 0)
+        : 0;
+      const calculatedShippingCharges = req.body.paymentMethod === 'cod'
+        ? codAdvanceAmount
         : orderSubtotal >= Number(storeSettings?.freeShippingThreshold ?? 999)
           ? 0
           : Number(storeSettings?.shippingCharges ?? 0);
+      const requiresCodAdvance = req.body.paymentMethod === 'cod' && codAdvanceAmount > 0;
 
       const order = new Order({
+        ...req.body,
         userId: (req as any).user.userId,
         orderNumber,
-        ...req.body,
+        items: validatedOrderItems,
+        subtotal: orderSubtotal,
+        paymentStatus: 'pending',
+        orderStatus: 'pending',
+        inventoryDeducted: false,
         shippingCharges: calculatedShippingCharges,
         total: orderSubtotal + calculatedShippingCharges,
+        codAdvanceAmount,
+        codAdvanceStatus: requiresCodAdvance ? 'pending' : undefined,
+        amountPaid: 0,
+        codAmountDue: req.body.paymentMethod === 'cod' ? orderSubtotal : 0,
+        paymentReviewRequired: false,
       });
 
       await order.save();
 
-      // Send email notification to admin only for COD orders (paid immediately).
-      // For PhonePe orders, email is sent after payment is confirmed.
-      if (req.body.paymentMethod !== 'phonepe') {
+      // COD orders with an advance are notified only after PhonePe confirms that advance.
+      if (req.body.paymentMethod !== 'phonepe' && !requiresCodAdvance) {
         sendNewOrderEmail(order).catch(() => {});
       }
 
-      // For COD orders: deduct inventory immediately.
-      // For PhonePe orders: inventory is deducted only after payment is confirmed (see payment callback/webhook).
-      if (req.body.paymentMethod !== 'phonepe' && Array.isArray(items) && items.length > 0) {
+      // Orders with an online payment step deduct inventory only after payment confirmation.
+      if (req.body.paymentMethod !== 'phonepe' && !requiresCodAdvance && Array.isArray(items) && items.length > 0) {
         await deductInventoryForItems(items);
         await Order.findByIdAndUpdate(order._id, { inventoryDeducted: true });
       }
@@ -1710,10 +1826,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Clear cart after order
-      await Cart.findOneAndUpdate(
-        { userId: (req as any).user.userId },
-        { items: [], updatedAt: new Date() }
-      );
+      if (!requiresCodAdvance) {
+        await Cart.findOneAndUpdate(
+          { userId: (req as any).user.userId },
+          { items: [], updatedAt: new Date() }
+        );
+      }
 
       res.status(201).json(order);
     } catch (error: any) {
@@ -1738,8 +1856,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ error: 'Unauthorized access to order' });
       }
 
+      const isCodAdvance = order.paymentMethod === 'cod' && Number(order.codAdvanceAmount) > 0;
+      const expectedAmount = isCodAdvance ? Number(order.codAdvanceAmount) : Number(order.total);
+      if (isCodAdvance && order.codAdvanceStatus === 'paid') {
+        return res.status(409).json({ error: 'COD advance has already been paid' });
+      }
+      if (!Number.isFinite(Number(amount)) || Math.round(Number(amount) * 100) !== Math.round(expectedAmount * 100)) {
+        return res.status(400).json({ error: 'Payment amount does not match the order amount due now' });
+      }
+
       const merchantOrderId = order.orderNumber || `RM${Date.now()}`;
-      const amountInPaisa = Math.round(amount * 100);
+      const amountInPaisa = Math.round(expectedAmount * 100);
       
       // Use HOST_URL for production (custom domain) - MUST be https://ramanifashion.in
       const baseUrl = process.env.HOST_URL || 'https://ramanifashion.in';
@@ -1799,13 +1926,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ error: 'Unauthorized access to order' });
       }
 
-      if (order.phonePePaymentState && (order.phonePePaymentState === 'COMPLETED' || order.phonePePaymentState === 'FAILED')) {
+      if (order.phonePePaymentState && ['COMPLETED', 'PAYMENT_SUCCESS', 'FAILED', 'PAYMENT_FAILED', 'PAYMENT_ERROR'].includes(order.phonePePaymentState)) {
         console.log('[STATUS CHECK] Returning cached status - already COMPLETED or FAILED:', order.phonePePaymentState);
         return res.json({
           success: true,
           state: order.phonePePaymentState,
           orderId: order.phonePeOrderId,
-          amount: order.total * 100,
+          amount: Math.round(((order.paymentMethod === 'cod' && Number(order.codAdvanceAmount) > 0)
+            ? Number(order.codAdvanceAmount)
+            : Number(order.total)) * 100),
+          paymentStatus: order.paymentStatus,
+          amountPaid: order.amountPaid || 0,
+          codAmountDue: order.codAmountDue || 0,
           paymentDetails: order.phonePePaymentDetails || {},
         });
       }
@@ -1815,37 +1947,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const statusResponse = await phonePeService.checkOrderStatus(merchantOrderId);
 
         if (statusResponse.success) {
-          // Map PhonePe states to our payment status
-          let paymentStatus = 'pending';
-          if (statusResponse.state === 'COMPLETED' || statusResponse.state === 'PAYMENT_SUCCESS') {
-            paymentStatus = 'paid';
-          } else if (statusResponse.state === 'FAILED' || statusResponse.state === 'PAYMENT_FAILED' || statusResponse.state === 'PAYMENT_ERROR') {
-            paymentStatus = 'failed';
-          }
-          
-          console.log('[STATUS CHECK] PhonePe API response:', statusResponse.state, 'mapping to paymentStatus:', paymentStatus);
-          
-          const updatedOrder = await Order.findByIdAndUpdate(order._id, {
-            phonePePaymentState: statusResponse.state,
-            phonePePaymentDetails: statusResponse.paymentDetails,
-            paymentStatus,
-            orderStatus: paymentStatus === 'paid' ? 'processing' : order.orderStatus,
-            updatedAt: new Date(),
-          }, { new: true });
-
-          console.log('[STATUS CHECK] Order updated successfully:', updatedOrder?.paymentStatus);
-
-          // Deduct inventory now that payment is confirmed (only once)
-          if (paymentStatus === 'paid' && !order.inventoryDeducted && order.items?.length > 0) {
-            console.log('[STATUS CHECK] Deducting inventory for confirmed PhonePe payment');
-            await deductInventoryForItems(order.items as any[]);
-            await Order.findByIdAndUpdate(order._id, { inventoryDeducted: true });
-          }
-
-          // Send email notification now that payment is confirmed (only once)
-          if (paymentStatus === 'paid' && order.paymentStatus !== 'paid' && updatedOrder) {
-            sendNewOrderEmail(updatedOrder).catch(() => {});
-          }
+          const result = await applyPhonePeOrderPayment(
+            order,
+            statusResponse.state,
+            statusResponse.paymentDetails,
+            statusResponse.transactionId,
+            Number(statusResponse.amount),
+          );
 
           return res.json({
             success: true,
@@ -1853,6 +1961,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             orderId: statusResponse.orderId,
             amount: statusResponse.amount,
             paymentDetails: statusResponse.paymentDetails,
+            paymentStatus: result.paymentStatus,
+            amountPaid: result.order?.amountPaid || 0,
+            codAmountDue: result.order?.codAmountDue || 0,
+            paymentReviewRequired: result.order?.paymentReviewRequired || false,
           });
         }
       } catch (phonePeError) {
@@ -1864,7 +1976,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         success: true,
         state: order.phonePePaymentState || 'PENDING',
         orderId: order.phonePeOrderId,
-        amount: order.total * 100,
+        amount: Math.round(((order.paymentMethod === 'cod' && Number(order.codAdvanceAmount) > 0)
+          ? Number(order.codAdvanceAmount)
+          : Number(order.total)) * 100),
+        paymentStatus: order.paymentStatus,
+        amountPaid: order.amountPaid || 0,
+        codAmountDue: order.codAmountDue || 0,
         paymentDetails: order.phonePePaymentDetails || {},
       });
     } catch (error: any) {
@@ -1935,35 +2052,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
               paymentStatus = statusResponse.state;
               console.log('[PAYMENT CALLBACK] PhonePe API returned state:', paymentStatus);
               
-              // Map PhonePe states to our payment status
-              let dbPaymentStatus = 'pending';
-              if (paymentStatus === 'COMPLETED' || paymentStatus === 'PAYMENT_SUCCESS') {
-                dbPaymentStatus = 'paid';
-              } else if (paymentStatus === 'FAILED' || paymentStatus === 'PAYMENT_FAILED' || paymentStatus === 'PAYMENT_ERROR') {
-                dbPaymentStatus = 'failed';
-              }
-              
-              console.log('[PAYMENT CALLBACK] Updating order with paymentStatus:', dbPaymentStatus);
-              const updatedOrder = await Order.findByIdAndUpdate(order._id, {
-                phonePePaymentState: paymentStatus,
-                paymentStatus: dbPaymentStatus,
-                orderStatus: dbPaymentStatus === 'paid' ? 'processing' : undefined,
-                updatedAt: new Date(),
-              }, { new: true });
-              
-              console.log('[PAYMENT CALLBACK] Order updated - new paymentStatus:', updatedOrder?.paymentStatus);
-
-              // Deduct inventory now that payment is confirmed (only once)
-              if (dbPaymentStatus === 'paid' && !order.inventoryDeducted && order.items?.length > 0) {
-                console.log('[PAYMENT CALLBACK] Deducting inventory for confirmed PhonePe payment');
-                await deductInventoryForItems(order.items as any[]);
-                await Order.findByIdAndUpdate(order._id, { inventoryDeducted: true });
-              }
-
-              // Send email notification now that payment is confirmed (only once)
-              if (dbPaymentStatus === 'paid' && order.paymentStatus !== 'paid' && updatedOrder) {
-                sendNewOrderEmail(updatedOrder).catch(() => {});
-              }
+              const result = await applyPhonePeOrderPayment(
+                order,
+                paymentStatus,
+                statusResponse.paymentDetails,
+                statusResponse.transactionId,
+                Number(statusResponse.amount),
+              );
+              console.log('[PAYMENT CALLBACK] Order payment updated:', result.paymentStatus);
             }
           } catch (apiError) {
             console.error('[PAYMENT CALLBACK] Error checking PhonePe API:', apiError);
@@ -2018,37 +2114,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log('[WEBHOOK] Validated data:', JSON.stringify(callbackData));
       
       if (callbackData && callbackData.merchantOrderId) {
-        const order = await Order.findOne({ phonePeMerchantOrderId: callbackData.merchantOrderId });
+          const order = await Order.findOne({ phonePeMerchantOrderId: callbackData.merchantOrderId });
         console.log('[WEBHOOK] Found order:', order?._id, 'for merchantOrderId:', callbackData.merchantOrderId);
         
         if (order) {
-          // Map PhonePe states to our payment status
-          let paymentStatus = 'pending';
-          if (callbackData.state === 'COMPLETED' || callbackData.state === 'PAYMENT_SUCCESS') {
-            paymentStatus = 'paid';
-          } else if (callbackData.state === 'FAILED' || callbackData.state === 'PAYMENT_FAILED' || callbackData.state === 'PAYMENT_ERROR') {
-            paymentStatus = 'failed';
-          }
-          
-          console.log('[WEBHOOK] Updating order with state:', callbackData.state, 'mapped to paymentStatus:', paymentStatus);
-          
-          const updatedOrder = await Order.findByIdAndUpdate(order._id, {
-            phonePePaymentState: callbackData.state,
-            phonePeTransactionId: callbackData.transactionId,
-            phonePePaymentDetails: callbackData.paymentDetails,
-            paymentStatus,
-            orderStatus: paymentStatus === 'paid' ? 'processing' : order.orderStatus,
-            updatedAt: new Date(),
-          }, { new: true });
-          
-          console.log('[WEBHOOK] Order updated successfully - new paymentStatus:', updatedOrder?.paymentStatus);
-
-          // Deduct inventory now that payment is confirmed (only once)
-          if (paymentStatus === 'paid' && !order.inventoryDeducted && order.items?.length > 0) {
-            console.log('[WEBHOOK] Deducting inventory for confirmed PhonePe payment');
-            await deductInventoryForItems(order.items as any[]);
-            await Order.findByIdAndUpdate(order._id, { inventoryDeducted: true });
-          }
+            const result = await applyPhonePeOrderPayment(
+              order,
+              callbackData.state,
+              callbackData.paymentDetails,
+              callbackData.transactionId,
+              Number(callbackData.amount),
+            );
+            const paymentStatus = result.paymentStatus;
+            console.log('[WEBHOOK] Order payment updated:', paymentStatus);
 
           // Send SMS notification for payment outcome
           try {
@@ -2056,9 +2134,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const phoneForSms = (populatedForSms?.userId as any)?.phone || order.shippingAddress?.phone;
             const orderNum = order.orderNumber || String(order._id);
             if (phoneForSms) {
-              if (paymentStatus === 'paid') {
+              if (result.changed && (paymentStatus === 'paid' || (paymentStatus === 'partially_paid' && result.order?.codAdvanceStatus === 'paid'))) {
                 await sendOrderConfirmationSMS(phoneForSms, orderNum);
-              } else if (paymentStatus === 'failed') {
+              } else if (result.changed && paymentStatus === 'failed') {
                 await sendPaymentFailureSMS(phoneForSms, orderNum);
               }
             }
@@ -3480,7 +3558,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         limit = '20'
       } = req.query;
 
-      const query: any = {};
+      const query: any = {
+        $and: [{
+          $or: [
+            { paymentMethod: { $ne: 'cod' } },
+            { paymentMethod: 'cod', codAdvanceAmount: { $exists: false } },
+            { paymentMethod: 'cod', codAdvanceAmount: { $lte: 0 } },
+            { paymentMethod: 'cod', codAdvanceStatus: { $in: ['paid', 'review'] } },
+          ],
+        }],
+      };
 
       // Search by order number, customer name, email, or phone
       if (search) {
@@ -3497,10 +3584,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         const userIds = matchingUsers.map(u => u._id);
         
-        query.$or = [
+        query.$and.push({ $or: [
           { orderNumber: searchRegex },
           { userId: { $in: userIds } }
-        ];
+        ] });
       }
 
       // Filter by order status
@@ -3642,7 +3729,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Export all orders whose order status is pending, independent of table filters and pagination.
   app.get("/api/admin/orders/export/pending/csv", authenticateAdmin, async (_req, res) => {
     try {
-      const orders = await Order.find({ orderStatus: "pending" })
+      const orders = await Order.find({
+        orderStatus: "pending",
+        $or: [
+          { paymentMethod: { $ne: 'cod' } },
+          { codAdvanceAmount: { $exists: false } },
+          { codAdvanceAmount: { $lte: 0 } },
+          { codAdvanceStatus: { $in: ['paid', 'review'] } },
+        ],
+      })
         .populate("userId", "name email phone")
         .sort({ createdAt: -1 })
         .lean();
@@ -3749,6 +3844,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (order.paymentMethod !== 'cod' && order.paymentStatus !== 'paid') {
         console.error('❌ Payment not completed. Payment status:', order.paymentStatus);
         return res.status(400).json({ error: 'Prepaid orders must have payment completed before approval' });
+      }
+      if (Number(order.codAdvanceAmount) > 0 && order.codAdvanceStatus !== 'paid') {
+        return res.status(400).json({ error: 'The COD advance must be paid and verified before approval' });
       }
 
       order.approved = true;
@@ -4219,6 +4317,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const order = await Order.findById(req.params.id);
       if (!order) return res.status(404).json({ error: 'Order not found' });
       order.paymentStatus = paymentStatus;
+      if (paymentStatus === 'paid') {
+        order.amountPaid = order.total;
+        order.codAmountDue = 0;
+        if (Number(order.codAdvanceAmount) > 0) order.codAdvanceStatus = 'paid';
+      }
       order.updatedAt = new Date();
       await order.save();
       const populatedOrder = await Order.findById(order._id).populate('userId', 'name email phone').lean();
@@ -4351,6 +4454,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       if (paymentReceived && order.paymentMethod === 'cod') {
         order.paymentStatus = 'paid';
+        order.amountPaid = order.total;
+        order.codAmountDue = 0;
+        if (Number(order.codAdvanceAmount) > 0) order.codAdvanceStatus = 'paid';
       }
       
       await order.save();

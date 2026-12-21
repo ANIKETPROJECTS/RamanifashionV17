@@ -352,7 +352,7 @@ export default function Cart() {
                     <span data-testid="text-subtotal">₹{subtotal}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>{paymentMethod === "cod" ? "COD Shipping Charges" : "Shipping Charges"}</span>
+                    <span>{paymentMethod === "cod" ? "COD Advance (pay at checkout)" : "Shipping Charges"}</span>
                     <span data-testid="text-shipping">
                       {shippingCharges === 0 ? 'FREE' : `₹${shippingCharges}`}
                     </span>
@@ -366,10 +366,16 @@ export default function Cart() {
 
                 <Separator className="my-4" />
 
-                <div className="flex justify-between text-lg font-bold mb-6">
+                <div className={`flex justify-between text-lg font-bold ${paymentMethod === "cod" ? "mb-2" : "mb-6"}`}>
                   <span>Total</span>
                   <span className="text-primary" data-testid="text-total">₹{total}</span>
                 </div>
+                {paymentMethod === "cod" && (
+                  <div className="flex justify-between text-sm text-muted-foreground mb-6">
+                    <span>COD due on delivery</span>
+                    <span data-testid="text-cod-due">₹{subtotal}</span>
+                  </div>
+                )}
 
                 <Button 
                   className="w-full" 

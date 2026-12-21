@@ -1,0 +1,1 @@
+- [COD advance collection](cod-advance-collection.md) — COD orders collect the configured advance online; the courier collects only the remaining product subtotal.

@@ -24,16 +24,23 @@ export default function PaymentCallback() {
     enabled: !!merchantOrderId,
     refetchInterval: (query) => {
       const data = query.state.data as any;
-      if (data?.state === "COMPLETED" || data?.state === "FAILED") {
+      if (["COMPLETED", "PAYMENT_SUCCESS", "FAILED", "PAYMENT_FAILED", "PAYMENT_ERROR"].includes(data?.state)) {
         return false;
       }
       return 3000;
     },
   });
 
-  const isSuccess = (paymentStatus as any)?.state === "COMPLETED";
-  const isFailed = (paymentStatus as any)?.state === "FAILED";
+  const currentPaymentState = String((paymentStatus as any)?.state || "");
+  const isSuccess = ["COMPLETED", "PAYMENT_SUCCESS"].includes(currentPaymentState);
+  const isFailed = ["FAILED", "PAYMENT_FAILED", "PAYMENT_ERROR"].includes(currentPaymentState);
   const isPending = !isSuccess && !isFailed;
+
+  useEffect(() => {
+    if (isSuccess && !(paymentStatus as any)?.paymentReviewRequired) {
+      sessionStorage.removeItem("checkoutPaymentMethod");
+    }
+  }, [isSuccess, paymentStatus]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -61,11 +68,15 @@ export default function PaymentCallback() {
                 <div className="text-center">
                   <h2 className="text-xl font-semibold mb-2 text-green-600">Payment Successful!</h2>
                   <p className="text-muted-foreground mb-4">
-                    Your order has been placed successfully.
+                    {(paymentStatus as any)?.paymentReviewRequired
+                      ? "Your advance payment was received, but the order needs a payment review before it can be approved."
+                      : (paymentStatus as any)?.paymentStatus === "partially_paid"
+                        ? `Your COD order is confirmed. ₹${Number((paymentStatus as any)?.amountPaid || 0).toLocaleString("en-IN")} paid online; ₹${Number((paymentStatus as any)?.codAmountDue || 0).toLocaleString("en-IN")} is due on delivery.`
+                        : "Your order has been placed successfully."}
                   </p>
                   <div className="space-y-2 text-sm">
                     <p><strong>Order ID:</strong> {merchantOrderId}</p>
-                    <p><strong>Amount:</strong> ₹{((paymentStatus as any)?.amount || 0) / 100}</p>
+                    <p><strong>Paid now:</strong> ₹{((paymentStatus as any)?.amount || 0) / 100}</p>
                   </div>
                 </div>
                 <div className="flex gap-4">

@@ -44,7 +44,12 @@ interface Order {
   };
   subtotal: number; shippingCharges: number; tax: number; discount: number; total: number;
   paymentMethod: string;
-  paymentStatus: 'pending' | 'paid' | 'failed';
+  paymentStatus: 'pending' | 'partially_paid' | 'paid' | 'failed';
+  codAdvanceAmount?: number;
+  codAdvanceStatus?: 'pending' | 'paid' | 'failed' | 'review';
+  amountPaid?: number;
+  codAmountDue?: number;
+  paymentReviewRequired?: boolean;
   orderStatus: 'pending' | 'approved' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
   approved: boolean;
   approvedBy?: string; approvedAt?: string;
@@ -79,6 +84,7 @@ const getStatusColor = (status: string, type: 'order' | 'payment') => {
     switch (status) {
       case 'pending': return 'bg-yellow-100 text-yellow-800';
       case 'paid': return 'bg-green-100 text-green-800';
+      case 'partially_paid': return 'bg-amber-100 text-amber-800';
       case 'failed': return 'bg-red-100 text-red-800';
       case 'cancelled': return 'bg-red-100 text-red-800';
       default: return 'bg-gray-100 text-gray-800';
@@ -292,7 +298,7 @@ export default function OrderManagement() {
   };
 
   const isPaidOnline = (order: Order) =>
-    order.paymentStatus === 'paid' && order.paymentMethod !== 'cod';
+    (order.paymentStatus === 'paid' && order.paymentMethod !== 'cod') || Number(order.amountPaid) > 0;
 
   const canReject = (order: Order) =>
     order.orderStatus !== 'cancelled' && order.orderStatus !== 'delivered';
@@ -412,6 +418,7 @@ export default function OrderManagement() {
                   <SelectItem value="all">All Payments</SelectItem>
                   <SelectItem value="pending">Pending</SelectItem>
                   <SelectItem value="paid">Paid</SelectItem>
+                  <SelectItem value="partially_paid">Partially Paid</SelectItem>
                   <SelectItem value="failed">Failed</SelectItem>
                 </SelectContent>
               </Select>
@@ -497,8 +504,13 @@ export default function OrderManagement() {
                         </TableCell>
                         <TableCell className="py-3">
                           <Badge className={`text-xs ${getStatusColor(getDisplayPaymentStatus(order), 'payment')}`} data-testid={`badge-payment-status-${order._id}`}>
-                            {getDisplayPaymentStatus(order)}
+                            {getDisplayPaymentStatus(order) === 'partially_paid' ? 'Partially Paid' : getDisplayPaymentStatus(order)}
                           </Badge>
+                          {order.paymentMethod === 'cod' && Number(order.codAdvanceAmount) > 0 && (
+                            <p className="mt-1 text-[11px] leading-tight text-muted-foreground" data-testid={`text-cod-split-${order._id}`}>
+                              Paid ₹{(order.amountPaid || 0).toLocaleString()} · COD due ₹{(order.codAmountDue || 0).toLocaleString()}
+                            </p>
+                          )}
                         </TableCell>
                         <TableCell className="py-3">
                           <span className="text-sm text-muted-foreground">{format(new Date(order.createdAt), 'dd MMM yyyy')}</span>
@@ -555,7 +567,9 @@ export default function OrderManagement() {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-muted-foreground">Payment:</span>
-                    <Badge className={getStatusColor(selectedOrder.paymentStatus, 'payment')}>{selectedOrder.paymentStatus}</Badge>
+                    <Badge className={getStatusColor(selectedOrder.paymentStatus, 'payment')}>
+                      {selectedOrder.paymentStatus === 'partially_paid' ? 'Partially Paid' : selectedOrder.paymentStatus}
+                    </Badge>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-muted-foreground">Method:</span>
@@ -633,16 +647,32 @@ export default function OrderManagement() {
                     <span>Subtotal</span><span>₹{selectedOrder.subtotal.toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between text-muted-foreground">
-                    <span>Shipping</span><span>{selectedOrder.shippingCharges === 0 ? <span className="text-green-600 font-medium">FREE</span> : `₹${selectedOrder.shippingCharges.toLocaleString()}`}</span>
+                    <span>{selectedOrder.paymentMethod === 'cod' && Number(selectedOrder.codAdvanceAmount) > 0 ? 'COD advance (PhonePe)' : 'Shipping'}</span><span>{selectedOrder.shippingCharges === 0 ? <span className="text-green-600 font-medium">FREE</span> : `₹${selectedOrder.shippingCharges.toLocaleString()}`}</span>
                   </div>
                   {selectedOrder.tax > 0 && <div className="flex justify-between text-muted-foreground"><span>Tax</span><span>₹{selectedOrder.tax.toLocaleString()}</span></div>}
                   {selectedOrder.discount > 0 && <div className="flex justify-between text-green-600"><span>Discount</span><span>−₹{selectedOrder.discount.toLocaleString()}</span></div>}
                   <Separator />
                   <div className="flex justify-between font-bold text-base"><span>Total</span><span>₹{selectedOrder.total.toLocaleString()}</span></div>
+                  {selectedOrder.paymentMethod === 'cod' && Number(selectedOrder.codAdvanceAmount) > 0 && (
+                    <>
+                      <Separator />
+                      <div className="flex justify-between text-green-700 font-medium">
+                        <span>Paid online</span><span>₹{(selectedOrder.amountPaid || 0).toLocaleString()}</span>
+                      </div>
+                      <div className="flex justify-between font-semibold text-amber-700">
+                        <span>COD due on delivery</span><span>₹{(selectedOrder.codAmountDue || 0).toLocaleString()}</span>
+                      </div>
+                      {selectedOrder.paymentReviewRequired && (
+                        <p className="text-xs text-red-700 bg-red-50 rounded-md p-2">
+                          PhonePe reported a different advance amount. Review this order before approving it.
+                        </p>
+                      )}
+                    </>
+                  )}
                 </div>
 
                 {/* PhonePe Details */}
-                {selectedOrder.paymentMethod === 'phonepe' && (selectedOrder.phonePeTransactionId || selectedOrder.phonePeOrderId) && (
+                {(selectedOrder.paymentMethod === 'phonepe' || Number(selectedOrder.codAdvanceAmount) > 0) && (selectedOrder.phonePeTransactionId || selectedOrder.phonePeOrderId) && (
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">PhonePe Details</p>
                     <div className="bg-muted/50 rounded-lg p-3 space-y-1 text-xs text-muted-foreground">
@@ -731,10 +761,15 @@ export default function OrderManagement() {
                         ⚠️ Prepaid order — payment not completed. Cannot approve yet.
                       </div>
                     )}
+                    {Number(selectedOrder.codAdvanceAmount) > 0 && selectedOrder.codAdvanceStatus !== 'paid' && (
+                      <div className="text-sm text-red-700 bg-red-50 border border-red-100 p-3 rounded-lg">
+                        ⚠️ COD advance needs payment review. Do not approve or ship this order yet.
+                      </div>
+                    )}
                     <div className="flex gap-2 flex-wrap">
                       <Button
                         onClick={() => approveOrderMutation.mutate(selectedOrder._id)}
-                        disabled={approveOrderMutation.isPending || (selectedOrder.paymentMethod !== 'cod' && selectedOrder.paymentStatus !== 'paid')}
+                        disabled={approveOrderMutation.isPending || (selectedOrder.paymentMethod !== 'cod' && selectedOrder.paymentStatus !== 'paid') || (Number(selectedOrder.codAdvanceAmount) > 0 && selectedOrder.codAdvanceStatus !== 'paid')}
                         className="flex-1 min-w-[120px]"
                         data-testid="button-approve-order"
                       >
@@ -856,10 +891,10 @@ export default function OrderManagement() {
                 )}
 
                 {/* COD Payment Pending after delivery */}
-                {selectedOrder.orderStatus === 'delivered' && selectedOrder.paymentStatus === 'pending' && selectedOrder.paymentMethod === 'cod' && (
+                {selectedOrder.orderStatus === 'delivered' && selectedOrder.paymentStatus !== 'paid' && selectedOrder.paymentMethod === 'cod' && (
                   <div className="space-y-3 pt-2 border-t">
                     <div className="text-sm text-yellow-700 bg-yellow-50 border border-yellow-100 p-3 rounded-lg">
-                      💰 Delivered but payment not yet collected. Update when received.
+                      💰 Delivered but the remaining COD amount has not been marked as collected.
                     </div>
                     <Button onClick={() => updatePaymentStatusMutation.mutate({ orderId: selectedOrder._id, paymentStatus: 'paid' })}
                       disabled={updatePaymentStatusMutation.isPending} className="w-full bg-green-600 hover:bg-green-700 text-white" data-testid="button-mark-payment-received">

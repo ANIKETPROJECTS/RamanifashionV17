@@ -106,6 +106,7 @@ export default function ReviewManagement() {
   const [reviewToLink, setReviewToLink] = useState<Review | null>(null);
   const [linkProductId, setLinkProductId] = useState("");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [addProductSearch, setAddProductSearch] = useState("");
   const [addForm, setAddForm] = useState<AddReviewForm>({
     productId: "",
     customerName: "",
@@ -137,6 +138,9 @@ export default function ReviewManagement() {
       }),
     ).values(),
   ).sort((a, b) => a.name.localeCompare(b.name));
+  const matchingReviewProducts = reviewProducts.filter((product) =>
+    product.name.toLocaleLowerCase().includes(addProductSearch.trim().toLocaleLowerCase()),
+  );
 
   const { data: reviewsData, isLoading } = useQuery<{
     reviews: Review[];
@@ -250,6 +254,7 @@ export default function ReviewManagement() {
       queryClient.invalidateQueries({ queryKey: ["/api/reviews/homepage"] });
       queryClient.invalidateQueries({ queryKey: ["/api/products"], exact: false, refetchType: "all" });
       setAddDialogOpen(false);
+      setAddProductSearch("");
       setAddForm({ productId: "", customerName: "", rating: "5", comment: "", verifiedPurchase: false, photos: [] });
       setPhotoFiles([]);
     },
@@ -735,7 +740,7 @@ export default function ReviewManagement() {
       </div>
 
       {/* Add Review Dialog */}
-      <Dialog open={addDialogOpen} onOpenChange={(open) => { setAddDialogOpen(open); if (!open) { setPhotoFiles([]); } }}>
+      <Dialog open={addDialogOpen} onOpenChange={(open) => { setAddDialogOpen(open); if (!open) { setPhotoFiles([]); setAddProductSearch(""); } }}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Add Review</DialogTitle>
@@ -755,8 +760,17 @@ export default function ReviewManagement() {
               />
             </div>
 
-            <div className="space-y-1">
-              <Label htmlFor="add-product">Saree *</Label>
+            <div className="space-y-2">
+              <Label htmlFor="add-product-search">Search saree name</Label>
+              <Input
+                id="add-product-search"
+                type="search"
+                placeholder="Type a saree name to search"
+                value={addProductSearch}
+                onChange={(e) => setAddProductSearch(e.target.value)}
+                data-testid="input-add-product-search"
+              />
+              <Label htmlFor="add-product">Choose a saree *</Label>
               <Select
                 value={addForm.productId}
                 onValueChange={(value) => setAddForm((f) => ({ ...f, productId: value }))}
@@ -765,13 +779,15 @@ export default function ReviewManagement() {
                   <SelectValue placeholder={productsLoading ? "Loading sarees..." : "Choose a saree"} />
                 </SelectTrigger>
                 <SelectContent>
-                  {reviewProducts.map((product) => (
+                  {matchingReviewProducts.map((product) => (
                     <SelectItem key={product._id} value={product._id}>
                       {product.name}{product.category ? ` · ${product.category}` : ""}
                     </SelectItem>
                   ))}
-                  {!productsLoading && reviewProducts.length === 0 && (
-                    <SelectItem value="__no-products" disabled>No products available</SelectItem>
+                  {!productsLoading && matchingReviewProducts.length === 0 && (
+                    <SelectItem value="__no-matches" disabled>
+                      {reviewProducts.length === 0 ? "No products available" : "No matching sarees"}
+                    </SelectItem>
                   )}
                 </SelectContent>
               </Select>

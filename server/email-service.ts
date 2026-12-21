@@ -30,7 +30,9 @@ function buildOrderEmailHtml(order: any): string {
     order.paymentMethod === "phonepe"
       ? "PhonePe (Online)"
       : order.paymentMethod === "cod"
-      ? "Cash on Delivery"
+      ? Number(order.codAdvanceAmount) > 0
+        ? `Cash on Delivery (₹${Number(order.amountPaid || 0).toLocaleString("en-IN")} advance paid)`
+        : "Cash on Delivery"
       : order.paymentMethod || "—";
 
   const items = (order.items || [])
@@ -164,9 +166,14 @@ function buildOrderEmailHtml(order: any): string {
                         <td style="padding:5px 0 5px 32px;font-size:13px;color:#374151;text-align:right;">₹${subtotal.toLocaleString("en-IN")}</td>
                       </tr>
                       <tr>
-                        <td style="padding:5px 0;font-size:13px;color:#6b7280;">Shipping</td>
+                          <td style="padding:5px 0;font-size:13px;color:#6b7280;">${order.paymentMethod === "cod" && Number(order.codAdvanceAmount) > 0 ? "COD advance paid online" : "Shipping"}</td>
                         <td style="padding:5px 0 5px 32px;font-size:13px;color:#374151;text-align:right;">${shipping === 0 ? '<span style="color:#16a34a;font-weight:600;">FREE</span>' : `₹${shipping.toLocaleString("en-IN")}`}</td>
                       </tr>
+                        ${order.paymentMethod === "cod" && Number(order.codAdvanceAmount) > 0 ? `
+                        <tr>
+                          <td style="padding:5px 0;font-size:13px;color:#6b7280;">COD due on delivery</td>
+                          <td style="padding:5px 0 5px 32px;font-size:13px;color:#374151;text-align:right;">₹${Number(order.codAmountDue || 0).toLocaleString("en-IN")}</td>
+                        </tr>` : ""}
                       ${discount > 0 ? `
                       <tr>
                         <td style="padding:5px 0;font-size:13px;color:#6b7280;">Discount</td>
