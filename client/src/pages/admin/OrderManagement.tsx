@@ -58,6 +58,7 @@ interface Order {
   quickshipCreatedAt?: string;
   quickshipMode?: 'test' | 'live';
   quickshipResponse?: any;
+  quickshipError?: string;
   phonePeTransactionId?: string; phonePeMerchantOrderId?: string;
   phonePeOrderId?: string; phonePePaymentState?: string; phonePePaymentDetails?: any;
   rejectedBy?: string; rejectedAt?: string; rejectionReason?: string;
@@ -136,6 +137,7 @@ export default function OrderManagement() {
   const [quickshipLengthCm, setQuickshipLengthCm] = useState("");
   const [quickshipWidthCm, setQuickshipWidthCm] = useState("");
   const [quickshipHeightCm, setQuickshipHeightCm] = useState("");
+  const [quickshipPhoneOverride, setQuickshipPhoneOverride] = useState("");
 
   const queryParams = useMemo(() => {
     const params = new URLSearchParams();
@@ -176,6 +178,7 @@ export default function OrderManagement() {
       lengthCm: quickshipLengthCm,
       widthCm: quickshipWidthCm,
       heightCm: quickshipHeightCm,
+      phoneOverride: quickshipPhoneOverride,
     }),
     onSuccess: (updatedOrder: Order) => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/orders'] });
@@ -187,7 +190,11 @@ export default function OrderManagement() {
     },
     onError: (error: any) => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/orders'] });
-      setSelectedOrder((prev) => prev ? { ...prev, quickshipBookingStatus: 'failed' } : prev);
+      setSelectedOrder((prev) => prev ? {
+        ...prev,
+        quickshipBookingStatus: 'failed',
+        quickshipError: error.message,
+      } : prev);
       toast({ title: "QuickShip booking failed", description: error.message, variant: "destructive" });
     },
   });
@@ -322,6 +329,7 @@ export default function OrderManagement() {
     try {
       const order = await apiRequest(`/api/admin/orders/${orderId}`, "GET");
       setSelectedOrder(order);
+      setQuickshipPhoneOverride("");
       setRefundNoteEdit(order.refundNote || "");
       setDetailDialogOpen(true);
     } catch (error: any) {
@@ -775,9 +783,21 @@ export default function OrderManagement() {
                       </p>
                     )}
                     {selectedOrder.quickshipBookingStatus === 'failed' && (
-                      <p className="rounded bg-red-50 p-2 text-xs text-red-800">
-                        The last request failed. Check QuickShip’s portal before retrying in case it was received.
-                      </p>
+                      <>
+                        <p className="rounded bg-red-50 p-2 text-xs text-red-800">
+                          <span className="font-semibold">QuickShip rejected the last request:</span>{" "}
+                          {selectedOrder.quickshipError || "Check the portal before retrying in case it was received."}
+                        </p>
+                        <div className="space-y-1">
+                          <Label>Phone override (optional, 10 digits)</Label>
+                          <Input
+                            type="tel"
+                            value={quickshipPhoneOverride}
+                            onChange={(event) => setQuickshipPhoneOverride(event.target.value)}
+                            placeholder="Only enter if the saved phone is invalid"
+                          />
+                        </div>
+                      </>
                     )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">

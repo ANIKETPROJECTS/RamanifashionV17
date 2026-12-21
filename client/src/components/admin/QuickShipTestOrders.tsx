@@ -20,6 +20,7 @@ interface QuickShipTestOrder {
   status: "draft" | "pending" | "submitted" | "failed";
   paymentMethod: "cod" | "prepaid";
   codAmount: number;
+  quickshipError?: string;
   quickshipCreatedAt?: string;
   quickshipResponse?: unknown;
 }
@@ -188,7 +189,9 @@ export default function QuickShipTestOrders({ config }: { config?: QuickShipConf
             {activeOrder.status === "failed" && (
               <p className="flex gap-2 rounded-md bg-red-50 p-3 text-xs text-red-800">
                 <AlertCircle className="h-4 w-4 shrink-0" />
-                Check QuickShip’s Test section before retrying, in case the request was accepted.
+                <span>
+                  {activeOrder.quickshipError || "The request failed."} Check QuickShip’s Test section before retrying, in case it was accepted.
+                </span>
               </p>
             )}
 
@@ -199,7 +202,7 @@ export default function QuickShipTestOrders({ config }: { config?: QuickShipConf
                 <Field label="Recipient name">
                   <Input value={recipient.fullName} onChange={(event) => setRecipient({ ...recipient, fullName: event.target.value })} />
                 </Field>
-                <Field label="Test phone number">
+                <Field label="Test phone number (10 digits)">
                   <Input type="tel" value={recipient.phone} onChange={(event) => setRecipient({ ...recipient, phone: event.target.value })} />
                 </Field>
                 <Field label="Address">

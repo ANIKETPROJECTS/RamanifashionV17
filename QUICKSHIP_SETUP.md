@@ -22,7 +22,7 @@ The PDF leaves its “Test URL” blank and directs clients to use the test secr
 
 The Admin → Orders page now has a **QuickShip test order** section. Click **Create test order** to create a separate ₹100 sample item in the QuickShip test-order collection. It does not create a customer sale, affect inventory or revenue, or send a customer notification.
 
-Enter a test recipient/address approved by QuickShip, actual package type and measurements, and choose prepaid or COD. Click **Send test order to QuickShip**. The server only permits this test-order action while `QUICKSHIP_MODE=test`.
+Enter a test recipient/address approved by QuickShip, a 10-digit phone number, actual package type and measurements, and choose prepaid or COD. Click **Send test order to QuickShip**. The server only permits this test-order action while `QUICKSHIP_MODE=test`.
 
 ## Send an existing approved order
 
@@ -40,3 +40,5 @@ For COD, the request sends the remaining `codAmountDue` to the courier, not the 
 The generated QuickShip screenshot showed API secrets. Rotate the test and live secrets before adding them to the app. Also rotate any other credentials that were ever placed in the tracked `.env.example`; replacing the example file does not remove values from Git history.
 
 The API guide does not define a response schema, label/tracking API, package defaults, or test-specific URL. This integration stores and displays the create-order response as received and requires an admin to enter real parcel measurements for each shipment.
+
+QuickShip validates recipient phones as exactly 10 digits. The server strips a leading Indian `+91` country code or trunk `0` before sending; any other invalid length is rejected before calling QuickShip.

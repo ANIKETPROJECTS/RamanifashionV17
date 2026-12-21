@@ -16,7 +16,13 @@ import { sendOrderConfirmation } from "./whatsapp-service";
 import { sendNewOrderEmail } from "./email-service";
 import { phonePeService } from "./phonepe-service";
 import { shiprocketService } from "./shiprocket.service";
-import { quickshipService, QuickShipRejectedError, type QuickShipOrderPayload } from "./quickship.service";
+import {
+  quickshipService,
+  getQuickShipFailureMessage,
+  normalizeQuickShipPhone,
+  QuickShipRejectedError,
+  type QuickShipOrderPayload,
+} from "./quickship.service";
 
 declare global {
   namespace Express {
@@ -3810,12 +3816,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/admin/orders/:id", authenticateAdmin, async (req, res) => {
     try {
-      const order = await Order.findById(req.params.id)
+      let order: any = await Order.findById(req.params.id)
         .populate('userId', 'name email phone')
         .populate('items.productId', 'name description images')
         .lean();
       if (!order) {
         return res.status(404).json({ error: 'Order not found' });
+      }
+      const quickshipFailure = getQuickShipFailureMessage(order.quickshipResponse);
+      if (quickshipFailure && order.quickshipCreatedAt) {
+        await Order.updateOne(
+          { _id: order._id },
+          {
+            $set: { quickshipBookingStatus: 'failed', quickshipError: quickshipFailure },
+            $unset: { quickshipCreatedAt: 1 },
+          },
+        );
+        order = {
+          ...order,
+          quickshipBookingStatus: 'failed',
+          quickshipError: quickshipFailure,
+          quickshipCreatedAt: undefined,
+        };
       }
       res.json(order);
     } catch (error: any) {
@@ -3917,9 +3939,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const city = String(recipient?.city || "").trim();
       const state = String(recipient?.state || "").trim();
       const pincode = String(recipient?.pincode || "").trim();
-      const phoneDigits = phone.replace(/\D/g, "");
-      if (!fullName || phoneDigits.length < 10 || phoneDigits.length > 13 || !address || !city || !state || !/^\d{6}$/.test(pincode)) {
-        return res.status(400).json({ error: "Enter a test recipient name, valid phone, full address, city, state, and 6-digit pincode." });
+      const normalizedPhone = normalizeQuickShipPhone(phone);
+      if (!fullName || !normalizedPhone || !address || !city || !state || !/^\d{6}$/.test(pincode)) {
+        return res.status(400).json({ error: "Enter a test recipient name, a 10-digit phone number, full address, city, state, and 6-digit pincode." });
       }
 
       const { packageType, shippingMode, weightGrams, lengthCm, widthCm, heightCm } = packageDetails || {};
@@ -3958,7 +3980,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const payload: QuickShipOrderPayload = {
         customer_details: {
           customer_full_name: fullName,
-          customer_phone_number: phone,
+          customer_phone_number: normalizedPhone,
           customer_full_address: [address, city, state].join(", "),
           customer_pincode: pincode,
           customer_order_id: order.orderNumber,
@@ -4010,21 +4032,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
           quickshipCreatedAt: new Date(),
           updatedAt: new Date(),
         },
+        $unset: { quickshipError: 1 },
       }, { new: true }).lean();
       res.json(submittedOrder);
     } catch (error: any) {
       if (requestClaimed) {
         const statusCode = Number(error?.response?.status);
         const definitiveRejection = error instanceof QuickShipRejectedError || (statusCode >= 400 && statusCode < 500);
+        const message = error?.message || "QuickShip test request failed.";
         await QuickShipTestOrder.findByIdAndUpdate(req.params.id, {
           $set: {
             status: definitiveRejection || !requestStarted ? "failed" : "pending",
+            quickshipError: message,
             updatedAt: new Date(),
           },
         }).catch(() => {});
       }
       const message = error?.message || "Failed to submit the QuickShip test order.";
-      res.status(error?.response?.status >= 400 && error.response.status < 500 ? error.response.status : 500)
+      res.status(error instanceof QuickShipRejectedError ? 422 : error?.response?.status >= 400 && error.response.status < 500 ? error.response.status : 500)
         .json({ error: message });
     }
   });
@@ -4080,12 +4105,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "The COD shipping advance must be paid and verified before shipping." });
       }
       if (order.quickshipCreatedAt) {
-        return res.status(409).json({ error: "A QuickShip shipment has already been submitted for this order." });
+        const previousFailure = getQuickShipFailureMessage(order.quickshipResponse);
+        if (!previousFailure) {
+          return res.status(409).json({ error: "A QuickShip shipment has already been submitted for this order." });
+        }
+        await Order.updateOne(
+          { _id: order._id },
+          {
+            $set: { quickshipBookingStatus: "failed", quickshipError: previousFailure },
+            $unset: { quickshipCreatedAt: 1 },
+          },
+        );
+        order.quickshipCreatedAt = undefined;
+        order.quickshipBookingStatus = "failed";
+        order.quickshipError = previousFailure;
       }
 
       const address = order.shippingAddress || ({} as any);
       const recipientName = String(address.fullName || "").trim();
-      const recipientPhone = String(address.phone || "").trim();
+      const recipientPhone = normalizeQuickShipPhone(req.body?.phoneOverride || address.phone);
       const pincode = String(address.pincode || "").trim();
       const fullAddress = [
         address.address,
@@ -4095,7 +4133,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       ].filter((part) => String(part || "").trim()).join(", ");
       if (!recipientName || !recipientPhone || !fullAddress || !/^\d{6}$/.test(pincode)) {
         return res.status(400).json({
-          error: "The order needs a recipient name, phone, complete address, and valid 6-digit pincode.",
+          error: "QuickShip requires a recipient name, a 10-digit phone number, complete address, and valid 6-digit pincode.",
         });
       }
 
@@ -4179,6 +4217,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           quickshipResponse: result.response,
           updatedAt: new Date(),
         },
+        $unset: { quickshipError: 1 },
       }, { new: true })
         .populate("userId", "name email phone")
         .populate("items.productId", "name description images");
@@ -4188,15 +4227,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (bookingClaimed && orderId) {
         const statusCode = Number(error?.response?.status);
         const definitiveRejection = error instanceof QuickShipRejectedError || (statusCode >= 400 && statusCode < 500);
+        const message = error?.message || "QuickShip request failed.";
         await Order.findByIdAndUpdate(orderId, {
           $set: {
             quickshipBookingStatus: definitiveRejection || !requestSubmitted ? "failed" : "pending",
+            quickshipError: message,
             updatedAt: new Date(),
           },
         }).catch(() => {});
       }
       const message = error?.message || "Failed to submit the QuickShip shipment.";
-      res.status(error?.response?.status >= 400 && error.response.status < 500 ? error.response.status : 500)
+      res.status(error instanceof QuickShipRejectedError ? 422 : error?.response?.status >= 400 && error.response.status < 500 ? error.response.status : 500)
         .json({ error: message });
     }
   });

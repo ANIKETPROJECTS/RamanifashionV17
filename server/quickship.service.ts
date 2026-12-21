@@ -11,6 +11,54 @@ export class QuickShipRejectedError extends Error {
   }
 }
 
+export function normalizeQuickShipPhone(phone: unknown): string | null {
+  let digits = String(phone ?? "").replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+  return /^\d{10}$/.test(digits) ? digits : null;
+}
+
+function getResponseErrorText(value: unknown): string {
+  if (Array.isArray(value)) return value.map(getResponseErrorText).filter(Boolean).join("; ");
+  if (value && typeof value === "object") {
+    const item = value as Record<string, unknown>;
+    return String(item.message || item.error || item.description || "");
+  }
+  return String(value ?? "");
+}
+
+export function getQuickShipFailureMessage(value: unknown, depth = 0): string | null {
+  if (depth > 5 || value == null) return null;
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      const failure = getQuickShipFailureMessage(entry, depth + 1);
+      if (failure) return failure;
+    }
+    return null;
+  }
+  if (typeof value !== "object") return null;
+
+  const item = value as Record<string, unknown>;
+  const status = String(item.status || "").trim().toLowerCase();
+  const errors = item.errors;
+  const hasErrors = Array.isArray(errors) ? errors.length > 0 : Boolean(errors);
+  const rejected = item.success === false || item.status === false ||
+    ["failure", "failed", "error", "rejected"].includes(status) || hasErrors;
+  if (rejected) {
+    const detail = getResponseErrorText(errors) || getResponseErrorText(item.message) ||
+      getResponseErrorText(item.error) || "QuickShip rejected the shipment request.";
+    return detail.slice(0, 500);
+  }
+
+  for (const child of Object.values(item)) {
+    if (child && typeof child === "object") {
+      const failure = getQuickShipFailureMessage(child, depth + 1);
+      if (failure) return failure;
+    }
+  }
+  return null;
+}
+
 export interface QuickShipOrderPayload {
   customer_details: {
     customer_full_name: string;
@@ -118,16 +166,8 @@ export const quickshipService = {
     );
 
     const responseData = response.data;
-    if (
-      responseData &&
-      typeof responseData === "object" &&
-      (responseData.success === false || responseData.status === false || responseData.error)
-    ) {
-      const message = typeof responseData.message === "string"
-        ? responseData.message.slice(0, 300)
-        : "QuickShip rejected the shipment request.";
-      throw new QuickShipRejectedError(message);
-    }
+    const failureMessage = getQuickShipFailureMessage(responseData);
+    if (failureMessage) throw new QuickShipRejectedError(failureMessage);
 
     return { mode: config.mode, response: responseData };
   },
