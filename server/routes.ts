@@ -647,14 +647,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const reviews = await Review.find({})
         .sort({ createdAt: -1 })
-        .limit(10)
+        .select('customerName rating comment helpful verifiedPurchase createdAt photos productId')
         .populate('productId', 'name images')
         .lean();
 
-      const customerPhotos = reviews
-        .filter((r: any) => r.photos && r.photos.length > 0)
-        .flatMap((r: any) => r.photos)
-        .slice(0, 12);
+      const customerPhotos = reviews.flatMap((r: any) =>
+        Array.isArray(r.photos) ? r.photos.filter(Boolean) : [],
+      );
 
       res.json({
         reviews,

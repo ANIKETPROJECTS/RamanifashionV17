@@ -935,8 +935,7 @@ export default function Home() {
                     Customer Photos ({customerPhotos.length})
                   </h3>
                   <div
-                    className="grid grid-cols-3 gap-2 overflow-y-auto"
-                    style={{ maxHeight: "260px" }}
+                    className="grid grid-cols-3 gap-2"
                   >
                     {customerPhotos.map((photo, index) => (
                       <div
@@ -948,6 +947,7 @@ export default function Home() {
                           src={photo}
                           alt={`Customer photo ${index + 1}`}
                           className="w-full h-full object-cover"
+                          loading="lazy"
                         />
                       </div>
                     ))}
@@ -963,8 +963,7 @@ export default function Home() {
                 transition={{ duration: 0.6 }}
               >
                 <div
-                  className="space-y-4 overflow-y-auto pr-2"
-                  style={{ maxHeight: "620px" }}
+                  className="space-y-4"
                   data-testid="reviews-scroll-container"
                 >
                   {customerReviews.length === 0 ? (
@@ -980,13 +979,13 @@ export default function Home() {
                         <div className="flex items-start gap-4 mb-4">
                           <div className="w-12 h-12 rounded-full bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center flex-shrink-0">
                             <span className="text-xl font-semibold text-primary">
-                              {review.name.charAt(0).toUpperCase()}
+                                {(review.name || "Customer").charAt(0).toUpperCase()}
                             </span>
                           </div>
                           <div className="flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
                               <h4 className="font-semibold text-foreground">
-                                {review.name}
+                                {review.name || "Customer"}
                               </h4>
                               {review.verifiedPurchase && (
                                 <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">
@@ -1026,6 +1025,7 @@ export default function Home() {
                                   src={photo}
                                   alt={`Customer photo ${photoIndex + 1}`}
                                   className="w-full h-full object-cover"
+                                  loading="lazy"
                                 />
                               </div>
                             ))}
@@ -1044,7 +1044,7 @@ export default function Home() {
                 </div>
                 {customerReviews.length > 0 && (
                   <p className="text-xs text-muted-foreground text-center mt-3">
-                    Showing all {customerReviews.length} review{customerReviews.length !== 1 ? "s" : ""} · Scroll to read more
+                    Showing all {customerReviews.length} customer review{customerReviews.length !== 1 ? "s" : ""}
                   </p>
                 )}
               </motion.div>
