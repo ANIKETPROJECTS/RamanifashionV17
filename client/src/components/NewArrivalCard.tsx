@@ -8,7 +8,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { localStorageService } from "@/lib/localStorage";
-import placeholderImage from "@assets/stock_images/elegant_saree_produc_6a8286b5.jpg";
+import placeholderImage from "@/assets/pure-linen.png";
 
 interface NewArrivalCardProps {
   id: string;

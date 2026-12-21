@@ -3,10 +3,10 @@ import Footer from "@/components/Footer";
 import OccasionCard from "@/components/OccasionCard";
 import { useLocation } from "wouter";
 
-import bridalImage from "@assets/generated_images/Bridal_saree_product_shot_3a9642d4.png";
-import partyImage from "@assets/generated_images/Party_wear_saree_86e79eab.png";
-import festiveImage from "@assets/generated_images/Festive_collection_banner_7a822710.png";
-import casualImage from "@assets/generated_images/Casual_linen_saree_030a208d.png";
+import bridalImage from "@/assets/paithani.png";
+import partyImage from "@/assets/khun-irkal.png";
+import festiveImage from "@/assets/ajrakh-modal.png";
+import casualImage from "@/assets/pure-linen.png";
 
 export default function Occasions() {
   const [, setLocation] = useLocation();

@@ -1,7 +1,5 @@
 import { ShoppingBag, Heart, User, Search, Menu, LogOut, ChevronRight, Loader2, X } from "lucide-react";
 import { SiWhatsapp } from "react-icons/si";
-import instagramIcon from "@assets/instagram_1762445939344.png";
-import facebookIcon from "@assets/communication_1762445935759.png";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -36,7 +34,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import logoImage from "@assets/PNG__B_ LOGO_1762442171742.png";
+import logoImage from "@/assets/ramani-logo.png";
 import AnnouncementBar from "@/components/AnnouncementBar";
 
 interface HeaderProps {

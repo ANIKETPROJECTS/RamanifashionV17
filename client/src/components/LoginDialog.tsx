@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useMutation } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation } from "wouter";
-import ramaniLogo from "@assets/PNG__B_ LOGO_1762442171742.png";
+import ramaniLogo from "@/assets/ramani-logo.png";
 import { auth } from "@/lib/auth";
 import { queryClient } from "@/lib/queryClient";
 

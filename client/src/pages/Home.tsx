@@ -34,17 +34,7 @@ import {
 } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
 import { MapPin, Phone, Mail, Clock, Send } from "lucide-react";
-import { FaInstagram, FaFacebook } from "react-icons/fa";
-import whatsappIconImg from "@assets/apple_(1)_1775471745535.png";
-
-import bridalImage from "@assets/generated_images/Bridal_saree_product_shot_3a9642d4.png";
-import cottonImage from "@assets/generated_images/Cotton_saree_product_3295c949.png";
-import designerImage from "@assets/generated_images/Designer_saree_modern_91330177.png";
-import partyImage from "@assets/generated_images/Party_wear_saree_86e79eab.png";
-import casualImage from "@assets/generated_images/Casual_linen_saree_030a208d.png";
-import banarasiImage from "@assets/generated_images/Banarasi_saree_detail_604e6fdd.png";
-import festiveImage from "@assets/generated_images/Festive_collection_banner_7a822710.png";
-import customerImage from "@assets/generated_images/Customer_testimonial_portrait_6ffe6534.png";
+import { FaInstagram, FaFacebook, FaWhatsapp } from "react-icons/fa";
 import paithaniImage from "@/assets/paithani.png";
 import khunIrkalImage from "@/assets/khun-irkal.png";
 import ajrakhModalImage from "@/assets/ajrakh-modal.png";
@@ -204,22 +194,22 @@ export default function Home() {
   const collections = [
     {
       title: "Haldi & Mehendi Hues",
-      image: festiveImage,
+      image: ajrakhModalImage,
       link: "/products?occasion=Wedding&color=Yellow,Orange",
     },
     {
       title: "Sangeet & Style",
-      image: partyImage,
+      image: khunIrkalImage,
       link: "/products?occasion=Party",
     },
     {
       title: "Reception Royalty",
-      image: designerImage,
+      image: patchWorkImage,
       link: "/products?category=Designer Sarees",
     },
     {
       title: "Bride Squad Goals",
-      image: bridalImage,
+      image: paithaniImage,
       link: "/products?subcategory=Bridal",
     },
   ];
@@ -1412,7 +1402,7 @@ export default function Home() {
         data-testid="button-whatsapp-floating"
         aria-label="Chat on WhatsApp"
       >
-        <img src={whatsappIconImg} alt="Chat on WhatsApp" className="w-14 h-14 object-contain drop-shadow-lg" />
+        <FaWhatsapp aria-hidden="true" className="w-14 h-14 text-[#25D366] drop-shadow-lg" />
       </a>
 
       <Dialog

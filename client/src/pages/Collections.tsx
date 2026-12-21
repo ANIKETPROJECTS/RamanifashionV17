@@ -4,10 +4,10 @@ import { Card } from "@/components/ui/card";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
 
-import bridalImage from "@assets/generated_images/Bridal_saree_product_shot_3a9642d4.png";
-import partyImage from "@assets/generated_images/Party_wear_saree_86e79eab.png";
-import festiveImage from "@assets/generated_images/Festive_collection_banner_7a822710.png";
-import designerImage from "@assets/generated_images/Designer_saree_modern_91330177.png";
+import bridalImage from "@/assets/paithani.png";
+import partyImage from "@/assets/khun-irkal.png";
+import festiveImage from "@/assets/ajrakh-modal.png";
+import designerImage from "@/assets/patch-work.png";
 
 export default function Collections() {
   const [, setLocation] = useLocation();
