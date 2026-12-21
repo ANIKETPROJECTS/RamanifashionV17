@@ -3,7 +3,6 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { format } from "date-fns";
 import AdminLayout from "@/components/AdminLayout";
-import QuickShipTestOrders from "@/components/admin/QuickShipTestOrders";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -137,7 +136,6 @@ export default function OrderManagement() {
   const [quickshipLengthCm, setQuickshipLengthCm] = useState("");
   const [quickshipWidthCm, setQuickshipWidthCm] = useState("");
   const [quickshipHeightCm, setQuickshipHeightCm] = useState("");
-  const [quickshipPhoneOverride, setQuickshipPhoneOverride] = useState("");
 
   const queryParams = useMemo(() => {
     const params = new URLSearchParams();
@@ -178,7 +176,6 @@ export default function OrderManagement() {
       lengthCm: quickshipLengthCm,
       widthCm: quickshipWidthCm,
       heightCm: quickshipHeightCm,
-      phoneOverride: quickshipPhoneOverride,
     }),
     onSuccess: (updatedOrder: Order) => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/orders'] });
@@ -197,6 +194,23 @@ export default function OrderManagement() {
       } : prev);
       toast({ title: "QuickShip booking failed", description: error.message, variant: "destructive" });
     },
+  });
+
+  const resetQuickshipAttemptMutation = useMutation({
+    mutationFn: (orderId: string) => apiRequest(`/api/admin/orders/${orderId}/reset-quickship`, "POST"),
+    onSuccess: (updatedOrder: Order) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/orders'] });
+      setSelectedOrder(updatedOrder);
+      toast({
+        title: "QuickShip test attempt reset",
+        description: "The customer order and payment were kept. Only the failed QuickShip attempt was cleared.",
+      });
+    },
+    onError: (error: any) => toast({
+      title: "Could not reset QuickShip attempt",
+      description: error.message,
+      variant: "destructive",
+    }),
   });
 
   const approveOrderMutation = useMutation({
@@ -329,7 +343,6 @@ export default function OrderManagement() {
     try {
       const order = await apiRequest(`/api/admin/orders/${orderId}`, "GET");
       setSelectedOrder(order);
-      setQuickshipPhoneOverride("");
       setRefundNoteEdit(order.refundNote || "");
       setDetailDialogOpen(true);
     } catch (error: any) {
@@ -401,8 +414,6 @@ export default function OrderManagement() {
             </Button>
           </div>
         </div>
-
-        <QuickShipTestOrders config={quickshipConfig} />
 
         {/* Stats Row */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -783,21 +794,28 @@ export default function OrderManagement() {
                       </p>
                     )}
                     {selectedOrder.quickshipBookingStatus === 'failed' && (
-                      <>
+                      <div className="space-y-2">
                         <p className="rounded bg-red-50 p-2 text-xs text-red-800">
                           <span className="font-semibold">QuickShip rejected the last request:</span>{" "}
                           {selectedOrder.quickshipError || "Check the portal before retrying in case it was received."}
                         </p>
-                        <div className="space-y-1">
-                          <Label>Phone override (optional, 10 digits)</Label>
-                          <Input
-                            type="tel"
-                            value={quickshipPhoneOverride}
-                            onChange={(event) => setQuickshipPhoneOverride(event.target.value)}
-                            placeholder="Only enter if the saved phone is invalid"
-                          />
-                        </div>
-                      </>
+                        {selectedOrder.quickshipMode === 'test' && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="w-full"
+                            disabled={resetQuickshipAttemptMutation.isPending}
+                            onClick={() => {
+                              if (!window.confirm(
+                                "This clears only the failed QuickShip attempt from this order. It will not delete the customer order, payment, inventory, or QuickShip portal entry. Continue?",
+                              )) return;
+                              resetQuickshipAttemptMutation.mutate(selectedOrder._id);
+                            }}
+                          >
+                            {resetQuickshipAttemptMutation.isPending ? "Resetting…" : "Reset QuickShip test attempt"}
+                          </Button>
+                        )}
+                      </div>
                     )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">

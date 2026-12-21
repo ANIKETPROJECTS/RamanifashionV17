@@ -1,7 +1,7 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { connectDB } from "./db";
-import { Product, User, Customer, Cart, Wishlist, Order, QuickShipTestOrder, Address, ContactSubmission, OTP, Review, HeroBanner, Settings, AdminUser, Category, AnnouncementBar } from "./models";
+import { Product, User, Customer, Cart, Wishlist, Order, Address, ContactSubmission, OTP, Review, HeroBanner, Settings, AdminUser, Category, AnnouncementBar } from "./models";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -3853,207 +3853,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/admin/quickship/test-orders", authenticateAdmin, async (_req, res) => {
-    try {
-      const orders = await QuickShipTestOrder.find().sort({ createdAt: -1 }).limit(5).lean();
-      res.json(orders);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message || "Failed to load QuickShip test orders" });
-    }
-  });
-
-  app.get("/api/admin/quickship/test-products", authenticateAdmin, async (_req, res) => {
-    try {
-      const products = await Product.find({ inStock: true })
-        .select("name price category colorVariants")
-        .sort({ displayOrder: 1, name: 1 })
-        .limit(200)
-        .lean();
-      res.json(products.map((product: any) => ({
-        _id: String(product._id),
-        name: product.name,
-        price: Number(product.price) || 0,
-        category: product.category || "Saree",
-        sku: product.colorVariants?.find((variant: any) => variant.sku)?.sku || String(product._id),
-      })));
-    } catch (error: any) {
-      res.status(500).json({ error: error.message || "Failed to load products for a test order" });
-    }
-  });
-
-  app.post("/api/admin/quickship/test-orders", authenticateAdmin, async (req, res) => {
-    try {
-      const config = quickshipService.getStatus();
-      if (config.mode !== "test") {
-        return res.status(409).json({ error: "Switch QUICKSHIP_MODE to test before creating a test order." });
-      }
-      if (!config.configured) {
-        return res.status(503).json({ error: `QuickShip is not configured. Missing: ${config.missing.join(", ")}` });
-      }
-
-      const product = await Product.findById(String(req.body?.productId || ""))
-        .select("name price category colorVariants")
-        .lean() as any;
-      if (!product || !product.inStock || !(Number(product.price) > 0)) {
-        return res.status(400).json({ error: "Choose an available catalog product for the test order." });
-      }
-      const order = await QuickShipTestOrder.create({
-        orderNumber: `QSTEST-${Date.now()}-${new mongoose.Types.ObjectId().toString().slice(-5)}`,
-        productName: product.name,
-        productSku: product.colorVariants?.find((variant: any) => variant.sku)?.sku || String(product._id),
-        productCategory: product.category || "Saree",
-        productAmount: Number(product.price) || 0,
-        productQuantity: 1,
-        status: "draft",
-        paymentMethod: "prepaid",
-        codAmount: 0,
-      });
-      res.status(201).json(order);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message || "Failed to create QuickShip test order" });
-    }
-  });
-
-  app.post("/api/admin/quickship/test-orders/:id/send", authenticateAdmin, async (req, res) => {
-    let requestClaimed = false;
-    let requestStarted = false;
-    try {
-      const config = quickshipService.getStatus();
-      if (config.mode !== "test") {
-        return res.status(409).json({ error: "QuickShip test orders can only be sent while QUICKSHIP_MODE=test." });
-      }
-      if (!config.configured) {
-        return res.status(503).json({ error: `QuickShip is not configured. Missing: ${config.missing.join(", ")}` });
-      }
-
-      const order = await QuickShipTestOrder.findById(req.params.id);
-      if (!order) return res.status(404).json({ error: "QuickShip test order not found." });
-      if (order.status === "submitted" || order.status === "pending") {
-        return res.status(409).json({ error: "This test order is already submitted or has a request in progress." });
-      }
-
-      const { recipient, packageDetails, paymentMethod, codAmount } = req.body || {};
-      const fullName = String(recipient?.fullName || "").trim();
-      const phone = String(recipient?.phone || "").trim();
-      const address = String(recipient?.address || "").trim();
-      const city = String(recipient?.city || "").trim();
-      const state = String(recipient?.state || "").trim();
-      const pincode = String(recipient?.pincode || "").trim();
-      const normalizedPhone = normalizeQuickShipPhone(phone);
-      if (!fullName || !normalizedPhone || !address || !city || !state || !/^\d{6}$/.test(pincode)) {
-        return res.status(400).json({ error: "Enter a test recipient name, a 10-digit phone number, full address, city, state, and 6-digit pincode." });
-      }
-
-      const { packageType, shippingMode, weightGrams, lengthCm, widthCm, heightCm } = packageDetails || {};
-      const dimensions = [weightGrams, lengthCm, widthCm, heightCm].map(Number);
-      if (
-        !["1", "2"].includes(String(packageType)) ||
-        !["1", "2"].includes(String(shippingMode)) ||
-        dimensions.some((value) => !Number.isFinite(value) || value <= 0) ||
-        !Number.isInteger(dimensions[0])
-      ) {
-        return res.status(400).json({ error: "Enter package type, shipping mode, whole-number weight in grams, and positive dimensions in cm." });
-      }
-      if (!["cod", "prepaid"].includes(paymentMethod)) {
-        return res.status(400).json({ error: "Choose COD or prepaid for the test order." });
-      }
-      const codValue = paymentMethod === "cod" ? Number(codAmount) : 0;
-      if (!Number.isFinite(codValue) || codValue < 0 || codValue > Number(order.productAmount)) {
-        return res.status(400).json({ error: "COD amount must be between ₹0 and the test product amount." });
-      }
-
-      const claim = await QuickShipTestOrder.findOneAndUpdate(
-        { _id: order._id, status: { $nin: ["pending", "submitted"] } },
-        {
-          $set: {
-            status: "pending",
-            paymentMethod,
-            codAmount: codValue,
-            updatedAt: new Date(),
-          },
-        },
-        { new: true },
-      );
-      if (!claim) return res.status(409).json({ error: "This test order is already in progress or submitted." });
-      requestClaimed = true;
-
-      const payload: QuickShipOrderPayload = {
-        customer_details: {
-          customer_full_name: fullName,
-          customer_phone_number: normalizedPhone,
-          customer_full_address: [address, city, state].join(", "),
-          customer_pincode: pincode,
-          customer_order_id: order.orderNumber,
-          customer_order_date: new Date(order.createdAt).toLocaleDateString("en-IN", {
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          }),
-          customer_address_type: "1",
-          customer_email_id: "",
-          customer_alternate_phone_number: "",
-          customer_landmark: String(recipient?.landmark || "").trim(),
-        },
-        shipment_details: {
-          shipment_package_type: String(packageType),
-          shipment_dead_weight_in_grams: String(dimensions[0]),
-          shipment_length: String(dimensions[1]),
-          shipment_width: String(dimensions[2]),
-          shipment_height: String(dimensions[3]),
-          shipment_shipping_mode: String(shippingMode),
-          shipment_pay_mode: paymentMethod === "cod" ? "1" : "2",
-          order_amount: String(Number(order.productAmount)),
-          cod_amount: String(codValue),
-          commodity_amount: String(Number(order.productAmount)),
-          shipping_amount: "0",
-          discount_amount: "0",
-          discount_coupon_name: "",
-          shipment_pickup_warehouse_id: process.env.QUICKSHIP_WAREHOUSE_ID!.trim(),
-        },
-        product_details: [{
-          product_name: order.productName,
-          product_category: order.productCategory,
-          product_sku_code: order.productSku,
-          product_tax_rate: "0",
-          product_amount: String(Number(order.productAmount)),
-          product_discount: "0",
-          product_quantity: String(Number(order.productQuantity)),
-          product_hsn_code: "hsn",
-        }],
-        shipper_details: { client_code: "", user_id: "", user_secret: "" },
-      };
-
-      requestStarted = true;
-      const result = await quickshipService.createOrder(payload);
-      const submittedOrder = await QuickShipTestOrder.findByIdAndUpdate(order._id, {
-        $set: {
-          status: "submitted",
-          quickshipResponse: result.response,
-          quickshipCreatedAt: new Date(),
-          updatedAt: new Date(),
-        },
-        $unset: { quickshipError: 1 },
-      }, { new: true }).lean();
-      res.json(submittedOrder);
-    } catch (error: any) {
-      if (requestClaimed) {
-        const statusCode = Number(error?.response?.status);
-        const definitiveRejection = error instanceof QuickShipRejectedError || (statusCode >= 400 && statusCode < 500);
-        const message = error?.message || "QuickShip test request failed.";
-        await QuickShipTestOrder.findByIdAndUpdate(req.params.id, {
-          $set: {
-            status: definitiveRejection || !requestStarted ? "failed" : "pending",
-            quickshipError: message,
-            updatedAt: new Date(),
-          },
-        }).catch(() => {});
-      }
-      const message = error?.message || "Failed to submit the QuickShip test order.";
-      res.status(error instanceof QuickShipRejectedError ? 422 : error?.response?.status >= 400 && error.response.status < 500 ? error.response.status : 500)
-        .json({ error: message });
-    }
-  });
-
   app.post("/api/admin/orders/:id/send-to-quickship", authenticateAdmin, async (req, res) => {
     let bookingClaimed = false;
     let orderId: string | undefined;
@@ -4123,7 +3922,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const address = order.shippingAddress || ({} as any);
       const recipientName = String(address.fullName || "").trim();
-      const recipientPhone = normalizeQuickShipPhone(req.body?.phoneOverride || address.phone);
+      const recipientPhone = normalizeQuickShipPhone(address.phone);
       const pincode = String(address.pincode || "").trim();
       const fullAddress = [
         address.address,
@@ -4239,6 +4038,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const message = error?.message || "Failed to submit the QuickShip shipment.";
       res.status(error instanceof QuickShipRejectedError ? 422 : error?.response?.status >= 400 && error.response.status < 500 ? error.response.status : 500)
         .json({ error: message });
+    }
+  });
+
+  app.post("/api/admin/orders/:id/reset-quickship", authenticateAdmin, async (req, res) => {
+    try {
+      const order = await Order.findById(req.params.id);
+      if (!order) return res.status(404).json({ error: "Order not found." });
+      if (order.quickshipMode !== "test" || order.quickshipBookingStatus !== "failed") {
+        return res.status(409).json({ error: "Only a failed QuickShip test attempt can be reset." });
+      }
+
+      const updatedOrder = await Order.findByIdAndUpdate(
+        order._id,
+        {
+          $set: { updatedAt: new Date() },
+          $unset: {
+            quickshipBookingStatus: 1,
+            quickshipCreatedAt: 1,
+            quickshipMode: 1,
+            quickshipResponse: 1,
+            quickshipError: 1,
+          },
+        },
+        { new: true },
+      )
+        .populate("userId", "name email phone")
+        .populate("items.productId", "name description images");
+      res.json(updatedOrder);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "Failed to reset the QuickShip test attempt." });
     }
   });
 

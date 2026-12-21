@@ -13,8 +13,9 @@ export class QuickShipRejectedError extends Error {
 
 export function normalizeQuickShipPhone(phone: unknown): string | null {
   let digits = String(phone ?? "").replace(/\D/g, "");
-  if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
-  else if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+  if (digits.startsWith("0091") && digits.length >= 14) digits = digits.slice(-10);
+  else if (digits.startsWith("91") && digits.length >= 12) digits = digits.slice(-10);
+  else if (digits.startsWith("0") && digits.length >= 11) digits = digits.slice(-10);
   return /^\d{10}$/.test(digits) ? digits : null;
 }
 

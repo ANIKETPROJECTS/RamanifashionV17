@@ -248,23 +248,6 @@ const orderSchema = new Schema({
   updatedAt: { type: Date, default: Date.now },
 });
 
-const quickshipTestOrderSchema = new Schema({
-  orderNumber: { type: String, required: true, unique: true },
-  productName: { type: String, required: true },
-  productSku: { type: String, required: true },
-  productCategory: { type: String, required: true },
-  productAmount: { type: Number, required: true },
-  productQuantity: { type: Number, default: 1 },
-  status: { type: String, enum: ['draft', 'pending', 'submitted', 'failed'], default: 'draft' },
-  paymentMethod: { type: String, enum: ['cod', 'prepaid'], default: 'prepaid' },
-  codAmount: { type: Number, default: 0 },
-  quickshipResponse: { type: Schema.Types.Mixed },
-  quickshipError: { type: String },
-  quickshipCreatedAt: { type: Date },
-  createdAt: { type: Date, default: Date.now },
-  updatedAt: { type: Date, default: Date.now },
-});
-
 // Contact Submission Schema
 const contactSubmissionSchema = new Schema({
   name: { type: String, required: true },
@@ -533,7 +516,6 @@ export const Address = mongoose.models.Address || mongoose.model('Address', addr
 export const Cart = mongoose.models.Cart || mongoose.model('Cart', cartSchema);
 export const Wishlist = mongoose.models.Wishlist || mongoose.model('Wishlist', wishlistSchema);
 export const Order = mongoose.models.Order || mongoose.model('Order', orderSchema);
-export const QuickShipTestOrder = mongoose.models.QuickShipTestOrder || mongoose.model('QuickShipTestOrder', quickshipTestOrderSchema);
 export const ContactSubmission = mongoose.models.ContactSubmission || mongoose.model('ContactSubmission', contactSubmissionSchema);
 export const OTP = mongoose.models.OTP || mongoose.model('OTP', otpSchema);
 export const Review = mongoose.models.Review || mongoose.model('Review', reviewSchema);
