@@ -44,3 +44,12 @@ waitForPort = 5000
 [agent]
 expertMode = true
 stack = "FULLSTACK_JS"
+
+[userenv]
+
+[userenv.shared]
+QUICKSHIP_API_URL = "https://head.quikshipx.com/api/create-order-v1"
+QUICKSHIP_CLIENT_CODE = "RAF465"
+QUICKSHIP_MODE = "test"
+QUICKSHIP_USER_ID = "312"
+QUICKSHIP_WAREHOUSE_ID = "333"
