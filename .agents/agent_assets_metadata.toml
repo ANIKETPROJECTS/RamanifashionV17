@@ -1,0 +1,30 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "vBrmjsW3DOMuw62QAzDlF"
+uri = "file://generated-artifacts/ramani-fashion-analytics-search-console-summary.pdf"
+type = "pdf"
+title = "Ramani Fashion — Analytics & Search Console Summary"
+description = "Client-ready PDF explaining what is set up, how it helps the business, and the remaining purchase-tracking validation."
+logical_id = "660a425a-255e-45b1-9120-3320cb610f10"
+content_hash = "sha256:30069fdec3e10470c91d3a636dd96d5eac9996174f16f81bb7735b923dcc93d1"
+size = 63063
+mtime_ms = 1798116296689
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:13f8b202-b382-42cc-a0b9-72663e7bf0f5/660a425a-255e-45b1-9120-3320cb610f10/3f1561e0-5df5-4f7c-b7b0-2b8960bacf8b"
+storage_version_token = "1798116313420140"
+content_type = "application/pdf"
+
+[[outputs]]
+id = "NvMQlHv8d02u6hrqU8qNN"
+uri = "file://generated-artifacts/analytics-search-console-client-summary.html"
+type = "html"
+title = "Editable source copy"
+description = "The same report in editable HTML format."
+logical_id = "3a8d39a3-b13b-4e89-aa83-bf60ec5b43cd"
+content_hash = "sha256:5af6938a6c0a361337b2e5193024d7663c5bbbff7d6b117bf0b20a9183f4aa97"
+size = 8517
+mtime_ms = 1798116290639
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:13f8b202-b382-42cc-a0b9-72663e7bf0f5/3a8d39a3-b13b-4e89-aa83-bf60ec5b43cd/f8931110-bb2f-4119-8a03-8374d1da4bb6"
+storage_version_token = "1798116314751290"
+content_type = "text/html"
