@@ -1919,6 +1919,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { merchantOrderId } = req.params;
       console.log('[STATUS CHECK] Fetching status for merchantOrderId:', merchantOrderId);
 
+      const buildAnalyticsOrder = (sourceOrder: any) => ({
+        transaction_id: String(sourceOrder.orderNumber || sourceOrder._id),
+        currency: 'INR' as const,
+        value: Number(sourceOrder.subtotal) || 0,
+        shipping: Number(sourceOrder.shippingCharges) || 0,
+        items: (Array.isArray(sourceOrder.items) ? sourceOrder.items : []).map((item: any) => ({
+          item_id: String(item.productId?._id || item.productId || ''),
+          ...(item.name ? { item_name: String(item.name) } : {}),
+          ...(item.category ? { item_category: String(item.category) } : {}),
+          ...([item.selectedColor, item.selectedSize].filter(Boolean).length
+            ? { item_variant: [item.selectedColor, item.selectedSize].filter(Boolean).join(' / ') }
+            : {}),
+          price: Number(item.price) || 0,
+          quantity: Number(item.quantity) || 1,
+        })),
+      });
+
       const order = await Order.findOne({ phonePeMerchantOrderId: merchantOrderId });
       
       if (!order) {
@@ -1945,6 +1962,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           paymentStatus: order.paymentStatus,
           amountPaid: order.amountPaid || 0,
           codAmountDue: order.codAmountDue || 0,
+          paymentReviewRequired: order.paymentReviewRequired || false,
+          analyticsOrder: buildAnalyticsOrder(order),
           paymentDetails: order.phonePePaymentDetails || {},
         });
       }
@@ -1972,6 +1991,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             amountPaid: result.order?.amountPaid || 0,
             codAmountDue: result.order?.codAmountDue || 0,
             paymentReviewRequired: result.order?.paymentReviewRequired || false,
+            analyticsOrder: buildAnalyticsOrder(result.order || order),
           });
         }
       } catch (phonePeError) {
@@ -1989,6 +2009,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         paymentStatus: order.paymentStatus,
         amountPaid: order.amountPaid || 0,
         codAmountDue: order.codAmountDue || 0,
+        paymentReviewRequired: order.paymentReviewRequired || false,
+        analyticsOrder: buildAnalyticsOrder(order),
         paymentDetails: order.phonePePaymentDetails || {},
       });
     } catch (error: any) {

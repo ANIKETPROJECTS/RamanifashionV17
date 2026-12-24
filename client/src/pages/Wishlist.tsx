@@ -8,6 +8,7 @@ import { Heart, ShoppingCart, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { localStorageService } from "@/lib/localStorage";
 import { useState, useEffect } from "react";
+import { trackAddToCart } from "@/lib/analytics";
 
 export default function Wishlist() {
   const { toast } = useToast();
@@ -91,14 +92,30 @@ export default function Wishlist() {
   });
 
   const addToCartMutation = useMutation({
-    mutationFn: ({ productId, selectedColor }: { productId: string; selectedColor?: string | null }) => {
+    mutationFn: ({ productId, selectedColor }: {
+      productId: string;
+      selectedColor?: string | null;
+      productName?: string;
+      price?: number;
+      category?: string;
+    }) => {
       if (!token) {
         localStorageService.addToCart(productId, 1, selectedColor || undefined);
         return Promise.resolve();
       }
       return apiRequest("/api/cart", "POST", { productId, quantity: 1, selectedColor: selectedColor || undefined });
     },
-    onSuccess: () => {
+    onSuccess: (_result, variables) => {
+      trackAddToCart(
+        {
+          _id: variables.productId,
+          name: variables.productName,
+          price: variables.price,
+          category: variables.category,
+        },
+        1,
+        variables.selectedColor,
+      );
       queryClient.invalidateQueries({ queryKey: ["/api/cart"] });
       toast({ title: "Added to cart successfully" });
     },
@@ -264,7 +281,13 @@ export default function Wishlist() {
 
                   <Button
                     className="w-full"
-                    onClick={() => addToCartMutation.mutate({ productId, selectedColor })}
+                    onClick={() => addToCartMutation.mutate({
+                      productId,
+                      selectedColor,
+                      productName: product.name,
+                      price: product.price,
+                      category: product.category,
+                    })}
                     disabled={!product.inStock || addToCartMutation.isPending}
                     data-testid={`button-add-to-cart-${productId}`}
                   >

@@ -9,6 +9,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { localStorageService } from "@/lib/localStorage";
 import placeholderImage from "@/assets/pure-linen.png";
+import { trackAddToCart } from "@/lib/analytics";
 
 interface NewArrivalCardProps {
   id: string;
@@ -78,14 +79,24 @@ export default function NewArrivalCard({
 
   const addToCartMutation = useMutation({
     mutationFn: (data: any) => apiRequest("/api/cart", "POST", data),
-    onSuccess: () => {
+    onSuccess: (_result, variables) => {
+      trackAddToCart(
+        { _id: cartProductId, name, price },
+        variables.quantity,
+        variables.selectedColor,
+      );
       queryClient.invalidateQueries({ queryKey: ["/api/cart"] });
       toast({ title: "Added to cart successfully!" });
     },
-    onError: () => {
+    onError: (_error, variables) => {
       const token = localStorage.getItem("token");
       if (!token) {
-        localStorageService.addToCart(cartProductId, 1, displayColor);
+        localStorageService.addToCart(cartProductId, variables.quantity, variables.selectedColor);
+        trackAddToCart(
+          { _id: cartProductId, name, price },
+          variables.quantity,
+          variables.selectedColor,
+        );
         queryClient.invalidateQueries({ queryKey: ["/api/cart"] });
         toast({ title: "Added to cart successfully!" });
       } else {

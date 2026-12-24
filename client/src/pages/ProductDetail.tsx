@@ -26,6 +26,7 @@ import ProductCard from "@/components/ProductCard";
 import ReviewSection from "@/components/ReviewSection";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuthUI } from "@/contexts/AuthUIContext";
+import { trackAddToCart, trackViewItem } from "@/lib/analytics";
 
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
@@ -181,6 +182,17 @@ export default function ProductDetail() {
     return Math.min(variantIndexFromUrl, Math.max(0, maxIndex));
   }, [product, variantIndexFromUrl]);
 
+  const lastTrackedView = useRef<string | null>(null);
+  useEffect(() => {
+    if (!product) return;
+    const currentVariant = product.colorVariants?.[selectedColorIndex];
+    const selectedColor = currentVariant?.color || null;
+    const viewKey = `${product._id}:${selectedColor || ""}`;
+    if (lastTrackedView.current === viewKey) return;
+    lastTrackedView.current = viewKey;
+    trackViewItem(product, selectedColor);
+  }, [product, selectedColorIndex]);
+
   // The color of the currently viewed variant (null if product has no color variants)
   const currentVariantColor = useMemo(() => {
     if (!product?.colorVariants?.length) return null;
@@ -241,7 +253,8 @@ export default function ProductDetail() {
 
   const addToCartMutation = useMutation({
     mutationFn: (data: any) => apiRequest("/api/cart", "POST", data),
-    onSuccess: () => {
+    onSuccess: (_result, variables) => {
+      trackAddToCart(product, variables.quantity, variables.selectedColor, variables.selectedSize);
       queryClient.invalidateQueries({ queryKey: ["/api/cart"] });
       const colorVariants =
         product.colorVariants && product.colorVariants.length > 0
@@ -255,17 +268,12 @@ export default function ProductDetail() {
       const sizeInfo = selectedBlouseSize ? ` - Size ${selectedBlouseSize}` : "";
       toast({ title: `Added to cart successfully!${colorInfo}${sizeInfo}` });
     },
-    onError: () => {
+    onError: (_error, variables) => {
       const token = localStorage.getItem("token");
       if (!token) {
-        const colorVariants =
-          product.colorVariants && product.colorVariants.length > 0
-            ? product.colorVariants
-            : null;
-        const currentColorVariant =
-          colorVariants && colorVariants[selectedColorIndex];
-        const selectedColor = currentColorVariant?.color;
-        localStorageService.addToCart(product._id, quantity, selectedColor, selectedBlouseSize || undefined);
+        const selectedColor = variables.selectedColor;
+        localStorageService.addToCart(product._id, variables.quantity, selectedColor, variables.selectedSize || undefined);
+        trackAddToCart(product, variables.quantity, selectedColor, variables.selectedSize);
         queryClient.invalidateQueries({ queryKey: ["/api/cart"] });
         const colorInfo = selectedColor ? ` (${selectedColor})` : "";
         const sizeInfo = selectedBlouseSize ? ` - Size ${selectedBlouseSize}` : "";

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useLocation } from "wouter";
@@ -13,6 +13,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from "@/hooks/use-toast";
 import { useAuthUI } from "@/contexts/AuthUIContext";
 import { auth } from "@/lib/auth";
+import { trackBeginCheckout, trackPurchaseOnce, toGa4Items } from "@/lib/analytics";
 
 export default function Checkout() {
   const { toast } = useToast();
@@ -23,6 +24,7 @@ export default function Checkout() {
   );
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [selectedAddress, setSelectedAddress] = useState<string | null>(null);
+  const checkoutEventSent = useRef(false);
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -59,6 +61,38 @@ export default function Checkout() {
     queryKey: ["/api/settings"],
   });
 
+  useEffect(() => {
+    if (
+      checkoutEventSent.current ||
+      cartLoading ||
+      cartFetching ||
+      settingsLoading ||
+      settingsFetching ||
+      !Array.isArray((cart as any)?.items)
+    ) return;
+    const checkoutItems = ((cart as any).items as any[]).filter((item) => item.productId != null);
+    if (!checkoutItems.length) return;
+    const value = checkoutItems.reduce(
+      (sum, item) => sum + (Number(item.productId?.price) || 0) * (Number(item.quantity) || 0),
+      0,
+    );
+    const codShipping = Number((settings as any)?.codShippingCharges ?? 0);
+    const standardShipping = value >= Number((settings as any)?.freeShippingThreshold ?? 999)
+      ? 0
+      : Number((settings as any)?.shippingCharges ?? 0);
+    const shipping = paymentMethod === "cod" ? codShipping : standardShipping;
+    trackBeginCheckout(checkoutItems, value, shipping);
+    checkoutEventSent.current = true;
+  }, [
+    cart,
+    settings,
+    paymentMethod,
+    cartLoading,
+    cartFetching,
+    settingsLoading,
+    settingsFetching,
+  ]);
+
   const createAddressMutation = useMutation({
     mutationFn: (data: any) => apiRequest("/api/addresses", "POST", data),
     onSuccess: () => {
@@ -76,6 +110,13 @@ export default function Checkout() {
       } else if (paymentMethod === "cod" && codAdvanceAmount > 0) {
         initiatePhonePePayment(data._id, data.codAdvanceAmount ?? codAdvanceAmount);
       } else {
+        trackPurchaseOnce({
+          transaction_id: String(data.orderNumber || data._id || ""),
+          currency: "INR",
+          value: Number(data.subtotal ?? subtotal),
+          shipping: Number(data.shippingCharges ?? shippingCharges),
+          items: toGa4Items(data.items || items),
+        });
         queryClient.invalidateQueries({ queryKey: ["/api/cart"] });
         sessionStorage.removeItem("checkoutPaymentMethod");
         toast({ title: "Order placed successfully!" });

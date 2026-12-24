@@ -6,6 +6,7 @@ import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CheckCircle, XCircle, Loader2 } from "lucide-react";
+import { trackPurchaseOnce } from "@/lib/analytics";
 
 export default function PaymentCallback() {
   const [, setLocation] = useLocation();
@@ -40,6 +41,13 @@ export default function PaymentCallback() {
     if (isSuccess && !(paymentStatus as any)?.paymentReviewRequired) {
       sessionStorage.removeItem("checkoutPaymentMethod");
     }
+  }, [isSuccess, paymentStatus]);
+
+  useEffect(() => {
+    const data = paymentStatus as any;
+    if (!isSuccess || data?.paymentReviewRequired) return;
+    if (data?.paymentStatus !== "paid" && data?.paymentStatus !== "partially_paid") return;
+    trackPurchaseOnce(data?.analyticsOrder);
   }, [isSuccess, paymentStatus]);
 
   return (
