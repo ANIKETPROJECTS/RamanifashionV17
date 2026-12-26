@@ -34,7 +34,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import logoImage from "@/assets/ramani-logo.png";
+import logoImage from "@/assets/ramani-fashion-logo.png";
 import AnnouncementBar from "@/components/AnnouncementBar";
 
 interface HeaderProps {

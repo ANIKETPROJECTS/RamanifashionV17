@@ -2,7 +2,7 @@ import { useLocation } from "wouter";
 import { Link } from "wouter";
 import { FaInstagram, FaFacebook } from "react-icons/fa";
 import { SiWhatsapp } from "react-icons/si";
-import logoImage from "@/assets/ramani-logo.png";
+import logoImage from "@/assets/ramani-fashion-logo.png";
 
 export default function Footer() {
   const [location, setLocation] = useLocation();
