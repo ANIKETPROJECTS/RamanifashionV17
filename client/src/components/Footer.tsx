@@ -36,7 +36,7 @@ export default function Footer() {
               <img
                 src={logoImage}
                 alt="Ramani Fashion"
-                className="h-24 md:h-28 w-auto object-contain"
+                className="block h-auto w-[180px] max-w-full object-contain object-left"
                 data-testid="img-footer-logo"
               />
             </div>
